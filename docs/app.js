@@ -1654,6 +1654,8 @@ function switchProfile(key, requestedScope, openStory=true, prepared) {
   $("season-scope").value=premier?"premier":"all";
   profile=prepared && !premier ? prepared : computeProfile({...data,events:premier?majorEvents:data.events,premierOnly:premier});
   cards=editorialStories(profile);
+  finishCardTurn();
+  activeScene=null;
   sceneCache.clear();
   $("story-dialog").setAttribute("aria-label","Season story for "+profile.name);
   $("progress").innerHTML=cards.map((c,i)=>'<button data-index="'+i+'" aria-label="'+esc("Story "+(i+1)+", "+c.kicker)+'"><span class="time-track" aria-hidden="true"></span></button>').join("");
@@ -1818,7 +1820,7 @@ function fitNames(root) {
   for (const [label,size] of corrections) label.style.fontSize=size+"px";
 }
 const sceneCache=new Map();
-let sceneGeneration=0,activeScene;
+let sceneGeneration=0,activeScene,cardTurn;
 function chapterScene(index) {
   if (sceneCache.has(index)) return sceneCache.get(index);
   const c=cards[index];
@@ -1850,20 +1852,40 @@ function chapterScene(index) {
   sceneCache.set(index,scene);
   return scene;
 }
+function finishCardTurn() {
+  if (!cardTurn) return;
+  const {animation,cover,under}=cardTurn;
+  cardTurn=null;
+  animation.onfinish=null;
+  animation.cancel();
+  delete cover.dataset.cover;
+  const outgoing=activeScene===cover ? under : cover;
+  delete outgoing.dataset.outgoing;
+  outgoing.remove();
+}
 function showChapter(index){
   if (!cards[index]) return;
   const direction=index<chapter?-1:1;
   chapter=index;
   const stage=$("stage");
   const scene=chapterScene(index);
+  const previous=activeScene;
+  const animate=previous && previous!==scene && $("story-dialog").open && !motionPreference.matches && !document.hidden;
+  const reversing=animate && cardTurn && (scene===cardTurn.cover || scene===cardTurn.under);
+  if (!reversing) finishCardTurn();
   for (const other of [...stage.children]) {
     if (other===scene) continue;
     sceneSizeObserver.unobserve(other);
     other.querySelector("[data-story-title]").removeAttribute("id");
-    other.remove();
+    if (animate && other===previous) {
+      other.inert=true;
+      other.setAttribute("aria-hidden","true");
+      other.dataset.outgoing="";
+    } else other.remove();
   }
   activeScene=scene;
   scene.inert=false;
+  delete scene.dataset.outgoing;
   scene.removeAttribute("aria-hidden");
   scene.querySelector("[data-story-title]").id="chapter-title";
   if (!scene.isConnected) stage.append(scene);
@@ -1872,7 +1894,20 @@ function showChapter(index){
     el.toggleAttribute("data-read",i<index);
   });
   sceneSizeObserver.observe(scene);
-  startStoryScene(scene,direction);
+  // The next card covers the current one. Going back uncovers the card below.
+  if (reversing) {
+    cardTurn.animation.reverse();
+  } else if (animate) {
+    const cover=direction>0 ? scene : previous;
+    const under=direction>0 ? previous : scene;
+    cover.dataset.cover="";
+    const frames=[{transform:"translateX(100%)"},{transform:"translateX(0)"}];
+    const animation=cover.animate(direction>0 ? frames : frames.reverse(),
+      {duration:230,easing:"cubic-bezier(.32,0,.2,1)",fill:"both"});
+    cardTurn={cover,under,animation};
+    animation.onfinish=finishCardTurn;
+  }
+  startStoryScene(scene);
   const generation=++sceneGeneration;
   if (cards[index+1]) {
     const prepare=()=>{
@@ -1896,8 +1931,7 @@ function showChapter(index){
       if (sections.length) requestAnimationFrame(()=>requestAnimationFrame(revealSection));
     };
     const whenIdle=()=>window.requestIdleCallback ? requestIdleCallback(prepare,{timeout:250}) : setTimeout(prepare,0);
-    const entrance=sceneEffects[0];
-    if (entrance?.playState==="running") entrance.finished.then(whenIdle,()=>{});
+    if (cardTurn) cardTurn.animation.finished.then(whenIdle,()=>{});
     else whenIdle();
   }
 }
@@ -2030,7 +2064,6 @@ let manualPause = motionPreference.matches;
 let storyInView = false;
 let storyFinished = false;
 let chapterClock;
-let sceneEffects = [];
 
 function syncStoryPlayback() {
   const button = $("story-playback");
@@ -2039,22 +2072,20 @@ function syncStoryPlayback() {
   button.setAttribute("aria-label", mode + " season story");
   button.title = mode;
   $("stage").setAttribute("aria-live", manualPause ? "polite" : "off");
-  const running = !manualPause && !storyFinished && storyInView && !document.hidden &&
-    $("story-dialog").open && !document.querySelector("dialog[open]:not(#story-dialog)");
-  for (const effect of [chapterClock, ...sceneEffects]) {
-    if (!effect || effect.playState === "finished") continue;
-    if (running) effect.play();
-    else effect.pause();
+  const visible=$("story-dialog").open && !document.hidden;
+  if (!visible || motionPreference.matches) finishCardTurn();
+  const running = !manualPause && !storyFinished && storyInView && visible && !document.querySelector("dialog[open]:not(#story-dialog)");
+  if (chapterClock && chapterClock.playState!=="finished") {
+    if (running) chapterClock.play();
+    else chapterClock.pause();
   }
 }
 
-function startStoryScene(scene, direction) {
+function startStoryScene(scene) {
   if (chapterClock) {
     chapterClock.onfinish = null;
     chapterClock.cancel();
   }
-  for (const effect of sceneEffects) effect.cancel();
-  sceneEffects = [];
   storyFinished = false;
   let words = 0;
   const text = document.createTreeWalker(scene, NodeFilter.SHOW_TEXT);
@@ -2068,12 +2099,6 @@ function startStoryScene(scene, direction) {
     else { storyFinished = true; syncStoryPlayback(); }
   };
 
-  if (!motionPreference.matches && !manualPause) {
-    const entrance=$("stage").animate([
-      {transform:"translateX("+(direction*6)+"px)"},{transform:"translateX(0)"}
-    ],{duration:145,easing:"ease-out"});
-    sceneEffects.push(entrance);
-  }
   syncStoryPlayback();
 }
 
@@ -2081,14 +2106,11 @@ $("story-playback").onclick = () => {
   if (storyFinished) { manualPause=false; showChapter(0); }
   else {
     manualPause = !manualPause;
-    // Leave all the text readable even if the viewer pauses during the entrance.
-    if (manualPause) sceneEffects.filter(a => a.effect.getTiming().duration < 1000).forEach(a => a.finish());
     syncStoryPlayback();
   }
 };
 motionPreference.addEventListener("change", () => {
   manualPause = motionPreference.matches;
-  if (manualPause) sceneEffects.forEach(a => a.finish());
   syncStoryPlayback();
 });
 new IntersectionObserver(([entry]) => {
