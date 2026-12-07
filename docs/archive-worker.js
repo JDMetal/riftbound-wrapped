@@ -48,16 +48,18 @@ const searchBucketCount=512;
 function pairBucket(text,i){
   return (Math.imul(text.charCodeAt(i),131)^text.charCodeAt(i+1)) & (searchBucketCount-1);
 }
-function queryBucket(needle,sizes){
+function queryBucket(needle,sizes,isCached){
   // Every eligible spelling contains these letters, even when the query carries
   // a different team tag. Single-letter words can match nonadjacent initials.
   const words=needle.withoutTeam.length>=3 ? needle.words.slice(1) : needle.words;
-  let best=null;
+  let best=null, cached=null;
   for (const word of words) for(let i=1;i<word.length;i++){
     const slot=pairBucket(word,i-1);
+    if(!sizes[slot]) return slot;
     if(best===null || sizes[slot]<sizes[best]) best=slot;
+    if(isCached?.(slot) && (cached===null || sizes[slot]<sizes[cached])) cached=slot;
   }
-  return best;
+  return cached ?? best;
 }
 function findPlayers(directory,{q="",year="",event="",offset=0,limit=30}={}){
   const needle=aliasForm(q);
@@ -479,7 +481,7 @@ if (typeof module !== "undefined" && module.exports) {
 
 "use strict";
 
-let config, base, directory, quickResults, lastSearch;
+let config, base, directory, lastSearch;
 const embedded=new Map(), buckets=new Map(), nameParts=new Map();
 
 async function readArchive(file,element) {
@@ -510,22 +512,9 @@ function getDirectory() {
     .catch(error=>{directory=null;throw error;});
   return directory;
 }
-function getQuickResults() {
-  if (!quickResults) quickResults=readArchive(config.quick).catch(()=>{quickResults=null;return null;});
-  return quickResults;
-}
-
 async function search(filters,id) {
-  const q=filters.q.trim().toLowerCase();
-  if (config.quick && !filters.offset && !filters.year) {
-    if ((!q && filters.event) || (!filters.event && /^[a-z0-9]$/.test(q))) {
-      const quick=await getQuickResults();
-      const result=q ? quick?.initials[q] : quick?.rosters[filters.event];
-      if (result) return result;
-    }
-  }
   if(config.parts){
-    const slot=queryBucket(aliasForm(filters.q),config.sizes);
+    const slot=queryBucket(aliasForm(filters.q),config.sizes,i=>nameParts.has(config.parts[i]));
     if(slot!==null){
       const file=config.parts[slot];
       if(!file) return {rows:[],total:0};
@@ -589,10 +578,7 @@ self.onmessage=async({data})=>{
     else if (data.type==="search") {
       lastSearch=data.id;
       result=await search(data.value,data.id);
-    } else {
-      if (config.quick) await getQuickResults();
-      else await getDirectory();
-    }
+    } else if (!config.parts) await getDirectory();
     postMessage({id:data.id,result});
   } catch (error) {
     postMessage({id:data.id,error:error.message});

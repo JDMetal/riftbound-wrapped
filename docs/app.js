@@ -544,16 +544,18 @@ const searchBucketCount=512;
 function pairBucket(text,i){
   return (Math.imul(text.charCodeAt(i),131)^text.charCodeAt(i+1)) & (searchBucketCount-1);
 }
-function queryBucket(needle,sizes){
+function queryBucket(needle,sizes,isCached){
   // Every eligible spelling contains these letters, even when the query carries
   // a different team tag. Single-letter words can match nonadjacent initials.
   const words=needle.withoutTeam.length>=3 ? needle.words.slice(1) : needle.words;
-  let best=null;
+  let best=null, cached=null;
   for (const word of words) for(let i=1;i<word.length;i++){
     const slot=pairBucket(word,i-1);
+    if(!sizes[slot]) return slot;
     if(best===null || sizes[slot]<sizes[best]) best=slot;
+    if(isCached?.(slot) && (cached===null || sizes[slot]<sizes[cached])) cached=slot;
   }
-  return best;
+  return cached ?? best;
 }
 function findPlayers(directory,{q="",year="",event="",offset=0,limit=30}={}){
   const needle=aliasForm(q);
@@ -631,6 +633,43 @@ let searchRequest, searchDelay, catalogPromise, searchPage;
 let searchGeneration=0, tournamentOptions=[];
 let archiveWorker, workerUrl, nextRequest=0;
 const pendingRequests=new Map();
+const firstPages=new Map();
+let latestLookup;
+
+function firstPagesFor(group) {
+  if (!firstPages.has(group)) {
+    const ready=fetch(archiveConfig.quick[group]).then(response=>{
+      if (!response.ok) throw Error("Tournament list unavailable");
+      return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json();
+    }).catch(()=>{firstPages.delete(group);return null;});
+    firstPages.set(group,ready);
+  }
+  return firstPages.get(group);
+}
+async function staticLookup(filters) {
+  const {q,year,event,offset}=filters;
+  if (archiveConfig.quick && !year && !offset) {
+    const initial=q.trim().toLowerCase();
+    const group=!initial && event ? "rosters" : !event && /^[a-z0-9]$/.test(initial) ? "initials" : null;
+    if (group) {
+      const rows=(await firstPagesFor(group))?.[initial || event];
+      if (rows) return rows;
+      if (latestLookup?.key!==JSON.stringify(filters)) return;
+    }
+  }
+  return askArchive("search",filters);
+}
+function lookupPlayers(filters) {
+  const key=JSON.stringify(filters);
+  if (latestLookup?.key!==key) {
+    const result=staticLookup(filters).catch(error=>{
+      if (latestLookup?.key===key) latestLookup=null;
+      throw error;
+    });
+    latestLookup={key,result};
+  }
+  return latestLookup.result;
+}
 
 function askArchive(type,value) {
   return new Promise((resolve,reject)=>{
@@ -760,7 +799,7 @@ async function searchArchive(more=false){
       const rows=await response.json();
       result={rows,total:Number(response.headers.get("X-Total-Count")??rows.length)};
     }else{
-      result=await askArchive("search",filters);
+      result=await lookupPlayers(filters);
     }
     if(generation!==searchGeneration)return;
     const rows=result.rows.map(r=>searchRow(r.key,r.name,
@@ -820,11 +859,20 @@ async function openArchive(key){
 function installFinder(){
   const dialog=$("search-dialog");
   if (!hasArchive && !location.search) {
+    if (archiveConfig.quick) firstPagesFor("initials");
     const warm=()=>askArchive("warm").catch(()=>{});
-    if (window.requestIdleCallback) requestIdleCallback(warm,{timeout:800});
+    if (archiveConfig.worker) warm();
+    else if (window.requestIdleCallback) requestIdleCallback(warm,{timeout:800});
     else setTimeout(warm,100);
   }
+  if (archiveConfig.parts) {
+    $("entry").addEventListener("input",event=>{
+      const q=event.target.value.trim();
+      if (q.length>=2) lookupPlayers({q,year:"",event:"",offset:0}).catch(()=>{});
+    });
+  }
   function openFinder(query="",byTournament=false){
+    if (byTournament && archiveConfig.quick) firstPagesFor("rosters");
     cancelLookup();
     $("lookup-year").value="";
     $("lookup-event").value="";
@@ -1832,12 +1880,25 @@ function showChapter(index){
       const next=chapterScene(index+1);
       next.inert=true;
       next.setAttribute("aria-hidden","true");
+      // Lay out the two dense sections of the closing card on separate frames.
+      // The visible card always displays every section, even after a rapid tap.
+      const sections=[...next.querySelectorAll(".closer-copy,.closing-honors")];
+      for (const section of sections) section.dataset.preparing="";
       stage.append(next);
       sceneSizeObserver.observe(next);
       for (const img of next.querySelectorAll("img")) img.decode().catch(()=>{});
+      function revealSection() {
+        const section=sections.shift();
+        if (!section) return;
+        delete section.dataset.preparing;
+        if (sections.length) requestAnimationFrame(revealSection);
+      }
+      if (sections.length) requestAnimationFrame(()=>requestAnimationFrame(revealSection));
     };
-    if (window.requestIdleCallback) requestIdleCallback(prepare,{timeout:350});
-    else setTimeout(prepare,80);
+    const whenIdle=()=>window.requestIdleCallback ? requestIdleCallback(prepare,{timeout:250}) : setTimeout(prepare,0);
+    const entrance=sceneEffects[0];
+    if (entrance?.playState==="running") entrance.finished.then(whenIdle,()=>{});
+    else whenIdle();
   }
 }
 function detail(label,title,html){
