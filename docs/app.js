@@ -465,11 +465,12 @@ function seasonExtras(p,add) {
     note("A tournament can count toward your season even when its round results, deck choices or table numbers are missing."),"blue");
 }
 
+function legendBackdrop(name, alternate=false) {
+  const editions=cardLibrary.backdrops[(name || "").toLowerCase().replace(/[^a-z0-9]/g,"")];
+  return (alternate && editions?.alternate) || editions?.standard || null;
+}
 function backgroundForProfile(p) {
-  const name=p.legends[0]?.label || "";
-  const editions=cardLibrary.backdrops[name.toLowerCase().replace(/[^a-z0-9]/g,"")];
-  if(!editions)return null;
-  return p.honors.championships.length && editions.alternate ? editions.alternate : editions.standard;
+  return legendBackdrop(p.legends[0]?.label,p.honors.championships.length>0);
 }
 
 function artFor(legend) {
@@ -1073,14 +1074,15 @@ function legendTimeline(p,known) {
     const key=legends.map(g=>g.value).join("|");
     const previous=runs.at(-1);
     if(previous?.key===key){previous.end=day;continue;}
-    runs.push({key,start:day,end:day,single:legends.length===1,name:legends.map(g=>shortLegend(g.label)).join(" / ")});
+    runs.push({key,start:day,end:day,legend:legends.length===1?legends[0].label:undefined,
+      name:legends.map(g=>shortLegend(g.label)).join(" / ")});
   }
   if(runs.length<2)return null;
   const seen=new Map(), returns=[];
   let lastSingle=null;
   for(let i=0;i<runs.length;i++) {
     const row=runs[i];
-    if(!row.single)continue;
+    if(!row.legend)continue;
     if(seen.has(row.key) && runs[lastSingle].key!==row.key)returns.push([seen.get(row.key),lastSingle,i]);
     seen.set(row.key,i);
     lastSingle=i;
@@ -1091,7 +1093,7 @@ function legendTimeline(p,known) {
   const chronology=rows=>'<ol class="story-timeline">'+rows.map(r=>'<li><time>'+esc(date(r.start)+(r.start!==r.end?" – "+date(r.end):""))+
     '</time><b>'+esc(r.name)+'</b></li>').join("")+"</ol>";
   const hero=returns.length ? runs[last].name : String(p.legends.length);
-  return {id:"timeline",kicker:"Legend timeline",title:returns.length?"You came back to a familiar Legend":"The Legends you brought",
+  return {id:"timeline",artLegend:runs[last]?.legend,kicker:"Legend timeline",title:returns.length?"You came back to a familiar Legend":"The Legends you brought",
     value:hero,unit:returns.length?"back in your deck on "+date(runs[last].start):noun(p.legends.length,"different Legend")+" played",
     context:(firstReturn?"You played "+runs[firstReturn[1]].name+" in between. ":view.length<runs.length?"The timeline shows a selection of your tournaments. ":"")+legendCoverage(known.length,p.events.length),visual:chronology(view),
     method:"The timeline follows tournament start dates. Consecutive appearances with the same Legend share a date range. Different Legends played on the same day share a row. A comeback means you played another named Legend between two appearances. We skip tournaments that don’t list your Legend.",
@@ -1113,7 +1115,7 @@ function matchupStory(p) {
   const rateLine=best?"Your best win rate in repeat matchups was "+pct(best.wins/best.length)+" against "+shortLegend(best.label)+" ("+outOf(best.wins,best.length)+" matches won)."+
     (tiedRates.length>1?" "+pluralCount(tiedRates.length-1,"other Legend")+" tied that rate.":""):"You faced each listed Legend once.";
   const detail=()=>table(["Opposing Legend","Wins","Matches","Win rate"],rows.map(r=>[r.label,r.wins,r.length,r.length>=2?pct(r.wins/r.length):"Only one match"]));
-  return {id:"matchup",kicker:"Across the table",title:winners.length>1?"The Legends you beat most":"The Legend you beat most",
+  return {id:"matchup",artLegend:representative.label,kicker:"Across the table",title:winners.length>1?"The Legends you beat most":"The Legend you beat most",
     value:shortLegend(representative.label),unit:pluralCount(maxWins,"match win")+" in "+pluralCount(representative.length,"meeting")+
       (winners.length>1?" · shared lead":""),
     context:rateLine,visual:meetingStrip(representative.items),
@@ -1143,7 +1145,7 @@ function lossLeaderStory(p,opponent) {
   const coverage=gameMode?(sample.length===p.played.length?"Every match lists":"For "+outOf(sample.length,p.played.length)+" matches, your results list")+" both the "+(opponent?"opponent":"opposing Legend")+" and the game score.":
     "These results list "+(opponent?"your opponent":"the opposing Legend")+" but don’t give game scores, so this counts match losses.";
   const crowded=tied.length>3;
-  return {id:opponent?"nemesis":"tough-legend",kicker:opponent?"Season nemesis":"The hard matchup",title,
+  return {id:opponent?"nemesis":"tough-legend",artLegend:opponent?undefined:crowded?null:leader.label,kicker:opponent?"Season nemesis":"The hard matchup",title,
     value:crowded?pluralCount(tied.length,opponent?"opponent":"Legend"):name,
     unit:crowded?"you lost "+pluralCount(leader.score,unit,unitPlural)+" to each":pluralCount(leader.score,unit,unitPlural)+" lost in "+pluralCount(leader.items.length,"meeting"),
     context:(!crowded && tied.length>1?"Tied with "+englishList.format(tied.slice(1).map(g=>opponent?g.label:shortLegend(g.label)))+". ":"")+coverage,
@@ -1157,7 +1159,7 @@ function streakStory(p) {
   const run=p.streak;
   if(run.length<2)return null;
   const first=run[0],last=run.at(-1);
-  return {id:"streak",kicker:"Round by round",title:"Your longest winning streak",value:String(run.length),unit:"consecutive match wins",
+  return {id:"streak",artLegend:first.event.deck?.name,kicker:"Round by round",title:"Your longest winning streak",value:String(run.length),unit:"consecutive match wins",
     context:"You won rounds "+fmt(first.round)+" through "+fmt(last.round)+" at "+first.event.title+" ("+date(first.event.date)+(first.phase?", "+first.phase:"")+").",
     visual:editorialRun(run),method:topMatchesMethod+" A streak needs at least two wins in consecutive numbered rounds of the same tournament stage. A loss, draw, bye, missing round or change of stage ends it. If two streaks are equally long, we show the earlier one.",
     evidence:()=>editorialRoundRows(run)};
@@ -1174,7 +1176,7 @@ function regionalStory(p) {
   const earlier=p.honors.rqTop64.filter(e=>e.date<best.date);
   const invitationEvidence=qualification?"<p>In 2026 a Regional Qualifier Top 64 earned an invitation usable in Europe or North America. "+link("Riot’s championship announcement","https://playriftbound.com/en-us/news/organizedplay/2026-regional-championship-info/")+"</p>"+
     (earlier.length?evidenceHeading("Your earlier Top 64 qualifier finishes")+editorialEventRows(earlier,e=>finishText(e)):""):"";
-  return {id:"regional",kicker:"Regional Championship",title:best.place?"Your championship finish":"You played at the championship",
+  return {id:"regional",artLegend:best.deck?.name,kicker:"Regional Championship",title:best.place?"Your championship finish":"You played at the championship",
     value:best.place?"#"+fmt(best.place):String(events.length),unit:best.place && best.field>=best.place?"out of "+pluralCount(best.field,"player"):best.place?"in the final standings":noun(events.length,"championship appearance"),
     context:best.title+" · "+date(best.date)+".",field:fieldPosition(best),visual:editorialSplits([wld,...(best.deck?.name?[shortLegend(best.deck.name)]:[])]),
     method:"If you played several Regional Championships, we show your highest published finish and use the earlier date to break a tie. The field size and match record come from that tournament. If the organizer didn’t publish a record, we use the results of the rounds you played. A championship result tells us you competed there, but not how you qualified.",
@@ -1203,7 +1205,7 @@ function otherSeasonStories(p) {
   const best=p.honors.bestMajor || p.comparables[0] || ranked[0];
   if(best && !p.honors.championships.includes(best)) {
     const major=p.honors.majorEvents.includes(best),ratio=validRatio(best);
-    result.push({id:"finish",kicker:major?"The major circuit":"In the standings",title:major?"Your best major finish":ratio?"Your best finish by field size":"Your highest finish",
+    result.push({id:"finish",artLegend:best.deck?.name,kicker:major?"The major circuit":"In the standings",title:major?"Your best major finish":ratio?"Your best finish by field size":"Your highest finish",
       value:"#"+fmt(best.place),unit:ratio?"out of "+pluralCount(best.field,"player"):"in the final standings",context:best.title+" · "+date(best.date)+".",
       field:ratio?fieldPosition(best):"",visual:"",
       method:major?"This is your highest finish at an individual Regional Qualifier or Regional Championship. Showdowns and Pre-Regional tournaments don’t count.":
@@ -2172,41 +2174,34 @@ function portraitSummary(p){
     majorLabel:bestMajor?.title || ""
   };
 }
-function storyPortrait(art, caption, year) {
-  const visual = art
-    ? '<img alt="" src="'+esc(art.src)+'" data-printing="'+esc(art.printing)+'" style="object-position:50% '+(100*(art.focusY ?? .35))+'%">'
-    : '<span aria-hidden="true" class="neutral-year">'+esc(year)+'</span>';
-  return '<figure class="chapter-portrait"><div class="portrait-window">'+visual+'</div>'+(caption?'<figcaption>'+caption+'</figcaption>':'')+'</figure>';
+function storyBackdrop(art, neutralYear) {
+  const [x,y]=art?.exportFocus || [.5,art?.focusY ?? .4];
+  const visual=art?'<img alt="" src="'+esc(art.src)+'" data-printing="'+esc(art.printing)+'" style="object-position:'+100*x+'% '+100*y+'%">':
+    neutralYear?'<span class="neutral-year">'+esc(neutralYear)+'</span>':"";
+  return '<div class="chapter-art" aria-hidden="true">'+visual+'</div>';
+}
+function storyPortrait(caption) {
+  return '<figure class="chapter-portrait">'+(caption?'<figcaption>'+caption+'</figcaption>':'')+'</figure>';
 }
 function openingPortrait(c,s){
   const caption=s.legend
     ? '<span>'+esc(s.legendLabel)+'</span><b>'+esc(s.legend)+'</b><small>'+esc(s.legendSample)+'</small>'
     : '<span>No Legend listed</span>';
-  return storyPortrait(s.illustration,caption,profile.year)+
+  return storyPortrait(caption)+
     '<div class="chapter-copy"><p class="story-kicker">'+esc(c.kicker)+'</p><h2 id="chapter-title">'+esc(c.title)+'</h2>'+
     '<div class="opening-total"><strong>'+esc(s.tournamentCount)+'</strong><span>'+esc(s.tournamentLabel)+'</span></div>'+
     '<p class="season-period">'+esc(s.period)+'</p></div>';
 }
 function metricChapter(c) {
-  let art = null;
-  if (c.id === "identity") art = backgroundForProfile(profile);
-  if (c.id === "matchup" || c.id === "tough-legend") {
-    const matches = profile.rivalLegends.filter(group => shortLegend(group.label) === c.value);
-    if (matches.length === 1) {
-      const key = matches[0].label.toLowerCase().replace(/[^a-z0-9]/g,"");
-      art = cardLibrary.backdrops[key]?.standard;
-    }
-  }
   const carriesName = ["identity","matchup","tough-legend","nemesis","timeline"].includes(c.id) && !/^\d+$/.test(c.value);
   const valueClass = carriesName ? " fit-name" : String(c.value).length > 9 ? " long-value" : "";
   const chartFirst=["timeline","calendar","streak"].includes(c.id);
   const visual=c.visual?'<div class="story-visual">'+c.visual+'</div>':"";
   return '<header class="chapter-prompt"><p class="story-kicker">'+esc(c.kicker)+'</p><h2 id="chapter-title">'+esc(c.title)+'</h2></header>'+
-    '<div class="chapter-result'+(art?' with-art':'')+(chartFirst?' chart-first':'')+'">'+
-    (art?'<img alt="" src="'+esc(art.src)+'" style="object-position:50% '+(100*(art.focusY ?? .35))+'%">':"")+
+    '<div class="chapter-result'+(chartFirst?' chart-first':'')+'"><div class="chapter-data">'+
     (chartFirst?visual:"")+(c.id==="nemesis"?'<div class="duel-player"><b class="fit-name">'+esc(profile.name)+'</b><span>vs.</span></div>':"")+
     '<div class="result-text"><strong class="result-value'+valueClass+'">'+esc(c.value)+'</strong>'+
-    '<span>'+esc(c.unit)+'</span></div>'+(c.field||"")+'</div>'+
+    '<span>'+esc(c.unit)+'</span></div>'+(c.field||"")+'</div></div>'+
     '<div class="chapter-copy">'+(chartFirst?"":visual)+'<p class="story-context">'+esc(c.context)+'</p></div>';
 }
 function closingPortrait(s){
@@ -2219,7 +2214,7 @@ function closingPortrait(s){
     const icon=path?'<svg aria-hidden="true" viewBox="0 0 18 18"><path fill="currentColor" fill-rule="evenodd" d="'+path+'"/></svg>':"";
     return '<li title="'+esc(t.label)+'" aria-label="'+esc(t.label)+'" style="--tag-fill:linear-gradient(110deg,'+style.colors.join(",")+');--tag-ink:'+style.ink+'">'+icon+'<span class="fit-name"'+variants+'>'+esc(style.label)+'</span></li>';
   }).join("");
-  return storyPortrait(s.illustration,s.legend?'<span>'+esc(s.legendLabel)+'</span><b class="fit-name">'+esc(s.legend)+'</b>':'',profile.year)+'<div class="chapter-copy closer-copy"><div class="closing-honors">'+
+  return storyPortrait(s.legend?'<span>'+esc(s.legendLabel)+'</span><b class="fit-name">'+esc(s.legend)+'</b>':'')+'<div class="chapter-copy closer-copy"><div class="closing-honors">'+
     '<div class="closing-title"><p class="story-kicker">Season title</p><h2 id="chapter-title">'+esc(s.title)+'</h2></div>'+
     '<div class="closing-rank">'+emblem+'<strong>'+esc(s.rank)+'</strong></div></div>'+
     '<div class="portrait-score">'+(s.hasRate?'<span class="portrait-rate">'+esc(s.rate)+'</span><b>win rate</b>':"")+
@@ -2303,15 +2298,16 @@ function chapterScene(index) {
   const scene=document.createElement("div");
   const template=document.createElement("template");
   scene.className="chapter-scene";
-  const themes={calendar:1,home:1,identity:3,timeline:3,matchup:3,"tough-legend":2,nemesis:2,streak:2,regional:2,finish:2};
-  scene.dataset.palette=String(themes[c.id] || 0);
   scene.dataset.chapter=c.id;
 
+  const seasonArt=backgroundForProfile(profile);
+  const art=c.artLegend===undefined?seasonArt:legendBackdrop(c.artLegend,
+    c.artLegend===profile.legends[0]?.label && !["matchup","tough-legend"].includes(c.id) && seasonArt?.variant==="alternate");
   if (isPortrait) {
     const summary=portraitSummary(profile);
-    template.innerHTML=special?closingPortrait(summary):openingPortrait(c,summary);
+    template.innerHTML=storyBackdrop(art,profile.year)+(special?closingPortrait(summary):openingPortrait(c,summary));
   } else {
-    template.innerHTML=metricChapter(c);
+    template.innerHTML=storyBackdrop(art)+metricChapter(c);
     if (c.id === "identity") {
       const rows = template.content.querySelectorAll(".story-leaders li");
       rows.forEach((row,index) => {
