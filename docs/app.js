@@ -1671,19 +1671,24 @@ function drawSeasonCard(p,s,art,emblem,format) {
     for (const [at,color] of stops) g.addColorStop(at,color);
     return g;
   }
-  function imageBox(img,x,y,width,height,cover=false,focus=[.5,.5]) {
+  function imageBox(img,x,y,width,height,cover=false,focus=[.5,.5],faceY=null) {
     const scale=(cover?Math.max:Math.min)(width/img.naturalWidth,height/img.naturalHeight);
     const dw=img.naturalWidth*scale, dh=img.naturalHeight*scale;
+    const top=faceY===null?(height-dh)*focus[1]:Math.min(0,faceY-dh*focus[1]);
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,width,height); ctx.clip();
-    ctx.drawImage(img,x+(width-dw)*focus[0],y+(height-dh)*focus[1],dw,dh);
+    ctx.drawImage(img,x+(width-dw)*focus[0],y+top,dw,dh);
     ctx.restore();
+    return Math.min(height,top+dh);
   }
-  const artEnd=compact?800:1190;
+  let artEnd=compact?800:1190;
   ctx.save();
   ctx.beginPath(); ctx.roundRect(0,0,w,h,corner); ctx.clip();
   fill(0,0,w,h,base);
   if (art) {
-    imageBox(art,0,0,w,artEnd,true,s.illustration.exportFocus || [.5,s.illustration.focusY ?? .4]);
+    const focus=s.illustration.exportFocus || [.5,s.illustration.focusY ?? .4];
+    // Lift low faces out of the byline and give high faces room below the edition title.
+    const faceY=compact?Math.max(artEnd*.34,Math.min(artEnd*.45,artEnd*focus[1]-48)):null;
+    artEnd=imageBox(art,0,0,w,artEnd,true,focus,faceY);
   } else {
     fill(0,0,w,artEnd,gradient(0,0,w,artEnd,[[0,"#293342"],[.56,"#435160"],[1,"#302b40"]]));
   }
