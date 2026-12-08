@@ -1623,21 +1623,20 @@ function drawSeasonCard(p,s,art,emblem,wide) {
   ctx.scale(canvas.width/w,canvas.width/w);
   ctx.imageSmoothingQuality="high";
   ctx.textBaseline="top";
-  const unit=wide?8:12, pad=unit*(wide?6:5), span=w-2*pad, center=w/2;
-  const gutter=2*unit, columnWidth=(span-gutter)/2;
-  const leftX=pad+columnWidth/2, rightX=w-leftX;
+  const unit=wide?8:12, pad=unit*(wide?6:5), span=w-2*pad;
   const metaSize=wide?22:32, headerY=4*unit;
   const corner=28;
-  const paper="#fffaf4", muted="#c4cbd0", base="#141820";
-  function font(size,weight) { ctx.font=weight+" "+size+"px Arial, sans-serif"; }
-  function text(value,x,y,width,size,color=paper,weight=600,align="left") {
-    value=String(value);
-    font(size,weight);
+  const paper="#fff8e9", gold="#ffcf89", muted="#c4cbd0", base="#071421";
+  const serif="Cinzel, Georgia, serif", sans="Barlow, Arial, sans-serif";
+  function font(size,weight,family="Arial, sans-serif") { ctx.font=weight+" "+size+"px "+family; }
+  function fittedSize(value,width,size,weight,family) {
+    font(size,weight,family);
     const measured=ctx.measureText(value).width;
-    if (measured>width) {
-      size*=width/measured;
-      font(size,weight);
-    }
+    return measured>width?size*width/measured:size;
+  }
+  function text(value,x,y,width,size,color=paper,weight=600,align="left",family="Arial, sans-serif") {
+    size=fittedSize(value,width,size,weight,family);
+    font(size,weight,family);
     ctx.fillStyle=color; ctx.textAlign=align;
     ctx.fillText(value,x,y);
     return size;
@@ -1668,30 +1667,18 @@ function drawSeasonCard(p,s,art,emblem,wide) {
   }
   // Fade all the way to the same ink as the lower card before the crop ends.
   fill(0,0,w,artEnd,gradient(0,0,0,artEnd,[
-    [0,"rgba(20,24,32,0)"],[wide ? .28 : .42,"rgba(20,24,32,0)"],
-    [wide ? .59 : .70,wide?"rgba(20,24,32,.64)":"rgba(20,24,32,.55)"],[wide ? .75 : .81,"rgba(20,24,32,.83)"],
-    [.94,"rgba(20,24,32,.97)"],[1,base]
+    [0,"rgba(7,20,33,0)"],[wide ? .22 : .43,"rgba(7,20,33,0)"],
+    [wide ? .48 : .68,"rgba(7,20,33,.68)"],[.80,"rgba(7,20,33,.89)"],
+    [.95,"rgba(7,20,33,.98)"],[1,base]
   ]));
-  const topEnd=wide?275:470;
+  const topEnd=wide?155:248;
   fill(0,0,w,topEnd,gradient(0,0,0,topEnd,[
     [0,"rgba(9,13,22,.84)"],[.48,"rgba(9,13,22,.73)"],[.65,"rgba(9,13,22,.67)"],
     [.84,"rgba(9,13,22,.25)"],[1,"rgba(9,13,22,0)"]
   ]));
-  text("RIFTBOUND WRAPPED  ·  "+p.year,pad,headerY,span,metaSize,paper,700);
-  ctx.save();
-  ctx.shadowColor="rgba(5,9,16,.85)"; ctx.shadowBlur=wide?6:9;
-  const nameY=headerY+metaSize+unit;
-  const nameSize=text(p.name,pad,nameY,span,wide?64:92,paper,750);
-  text(s.title,pad,nameY+nameSize+unit,span,Math.min(wide?32:48,nameSize),"#f1e4ce",600);
-  ctx.restore();
-
-  const legendY=wide?324:931;
-  const legendNameY=legendY+metaSize+unit;
-  if (s.legend) text(s.legendLabel,pad,legendY,span,metaSize,paper);
-  const legendSize=text(s.legend || "No Legend listed",pad,legendNameY,span,wide?40:60,paper,700);
-  const scope=(p.premierOnly?"Premier · ":"")+pluralCount(p.events.length,"tournament","tournaments");
-  const scopeY=legendNameY+legendSize+unit;
-  text(scope,pad,scopeY,span,metaSize,muted,500);
+  const editionSize=wide?35:48;
+  text("Riftbound Wrapped "+p.year,pad,headerY,span,editionSize,paper,600,"left",serif);
+  if (p.premierOnly) text("Premier",pad,headerY+editionSize+unit,span,metaSize,gold);
 
   const tagFont=wide?24:34, tagH=tagFont+2.5*unit, gap=unit, inset=2*unit;
   const badges=s.tags.map(tag=>{
@@ -1714,28 +1701,44 @@ function drawSeasonCard(p,s,art,emblem,wide) {
   const finish=p.honors.bestMajor || (wide?p.placements[0]:null);
   const titleOffset=metaSize+unit, titleSize=wide?32:46, fallbackSize=metaSize;
   const finishH=finish?titleOffset+titleSize:fallbackSize;
-  const markH=wide?72:128, markW=markH*1.6, captionGap=wide?8:16, labelSize=wide?28:43;
-  const statsH=markH+captionGap+labelSize;
   const footerH=badges.length?rows.length*tagH+(rows.length-1)*gap:metaSize;
   const tagY=h-headerY-footerH;
-  const legendBottom=scopeY+metaSize;
-  const freeSpace=tagY-legendBottom-statsH-finishH;
-  const honorsGap=Math.min(4*unit,freeSpace/3);
-  const blockGap=(freeSpace-honorsGap)/2;
-  const statsY=legendBottom+blockGap, finishY=statsY+statsH+blockGap;
+  const sectionGap=wide?2.5*unit:4*unit;
+  const finishY=tagY-sectionGap-finishH;
+  const panelBottom=finishY-sectionGap, panelH=wide?183:306, panelY=panelBottom-panelH;
 
-  // Both columns share an optical center for the figure and a baseline for its caption.
-  const figureY=statsY+markH/2;
-  const labelY=statsY+markH+captionGap+labelSize/2;
-  if (emblem) imageBox(emblem,leftX-markW/2,statsY,markW,markH);
-  ctx.save(); ctx.textBaseline="middle";
-  text(s.rank,leftX,emblem?labelY:(figureY+labelY)/2,columnWidth-12,labelSize,paper,700,"center");
-  text(s.hasRate?s.rate:"—",rightX,figureY,columnWidth-12,wide?56:90,"#dcffa1",700,"center");
-  text("Win rate",rightX,labelY,columnWidth-12,labelSize,muted,600,"center");
-  ctx.restore();
-  const dividerMid=(statsY+labelY+labelSize/2)/2, half=wide?28:48;
-  const divider=gradient(0,dividerMid-half,0,dividerMid+half,[[0,"#a4aeb500"],[.28,"#a4aeb5b3"],[.72,"#a4aeb5b3"],[1,"#a4aeb500"]]);
-  fill(center-1.5,dividerMid-half,3,half*2,divider);
+  // Keep the byline together at the foot of the illustration, including for long aliases.
+  const nameSize=fittedSize(p.name,span,wide?64:96,600,serif);
+  const subtitleSize=fittedSize(s.title,span,Math.min(wide?34:52,nameSize),600,serif);
+  const subtitleY=panelY-2*unit-subtitleSize, nameY=subtitleY-unit/2-nameSize;
+  text(p.name,pad,nameY,span,nameSize,paper,600,"left",serif);
+  text(s.title,pad,subtitleY,span,subtitleSize,gold,600,"left",serif);
+
+  const dividerX=pad+span*.39, gutter=span*.045;
+  const rankW=dividerX-gutter-pad, rankX=pad+rankW/2;
+  const rateX=dividerX+gutter, rateW=w-pad-rateX;
+  const rule="#a094714f", padding=wide?12:23;
+  const labelSize=wide?24:32, labelY=panelY+padding, bodyY=labelY+labelSize+unit;
+  fill(pad,panelY,span,2,rule);
+  fill(pad,panelBottom,span,2,rule);
+  fill(dividerX-1,labelY,2,panelH-2*padding,rule);
+  text("WRAPPED RANK",rankX,labelY,rankW,labelSize,gold,600,"center",sans);
+  text("MATCH WIN RATE",rateX,labelY,rateW,labelSize,gold,600,"left",sans);
+  const rankSize=wide?34:50, rankY=panelBottom-padding-rankSize;
+  if (emblem) imageBox(emblem,pad,bodyY,rankW,rankY-unit-bodyY);
+  text(s.rank,rankX,emblem?rankY:(bodyY+rankY)/2,rankW,rankSize,paper,600,"center",serif);
+  const rateSize=text(s.hasRate?s.rate:"—",rateX,bodyY,rateW,wide?69:118,paper,600,"left",serif);
+  const recordSize=wide?26:38, recordY=bodyY+rateSize+unit/2;
+  if (s.hasRate) {
+    text(record(s.scorecard)+" W–L–D",rateX,recordY,rateW,recordSize,paper,400,"left",sans);
+    const barY=recordY+recordSize+unit, barH=wide?6:9;
+    let x=rateX;
+    for (const [result,color] of [["W","#6cdfc4"],["L","#ff8a80"],["D","#b3bce0"]]) {
+      const end=x+rateW*s.scorecard[result]/s.scorecard.sample;
+      fill(Math.round(x),barY,Math.round(end)-Math.round(x),barH,color);
+      x=end;
+    }
+  } else text("No match record listed",rateX,recordY,rateW,recordSize,muted,400,"left",sans);
 
   if (finish) {
     const heading=p.honors.bestMajor?"Best regional finish":"Best solo finish";
@@ -1862,9 +1865,8 @@ function supportsImageShare(file) {
 
 function cardDescription(player,s,wide) {
   const finish=player.honors.bestMajor || (wide?player.placements[0]:null);
-  return [player.name+"’s "+player.year+(player.premierOnly?" Premier":"")+" season",s.title+", "+s.rank,
-    s.legend?s.legend+" ("+s.legendLabel.toLowerCase()+")":"No Legend listed",
-    s.hasRate?s.rate+" win rate":"Win rate unavailable",pluralCount(player.events.length,"tournament"),
+  return ["Riftbound Wrapped "+player.year+(player.premierOnly?" · Premier season":""),player.name+", "+s.title,
+    "Wrapped Rank: "+s.rank,s.hasRate?"Match Win Rate: "+s.rate+", "+s.scoreLabel:"Match Win Rate unavailable",
     finish?finishText(finish)+" at "+finish.title:"No regional finish listed",...s.tags.map(t=>t.label)].join(". ")+".";
 }
 
@@ -1878,7 +1880,8 @@ async function prepareSocialCard(format) {
   loading.firstElementChild.textContent="Preparing your card…";
   const {player,summary:s}=state;
   try {
-    const [art,emblem]=await Promise.all([socialImage(s.illustration?.src),socialImage(s.emblem)]);
+    const [art,emblem]=await Promise.all([socialImage(s.illustration?.src),socialImage(s.emblem),
+      document.fonts.load("600 32px Cinzel").catch(()=>[]),document.fonts.load("400 32px Barlow").catch(()=>[])]);
     if (state!==socialSeason) return;
     const canvas=drawSeasonCard(player,s,art,emblem,wide);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
