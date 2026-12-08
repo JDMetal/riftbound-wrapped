@@ -825,7 +825,7 @@ async function searchArchive(more=false){
       "The tournament list could not be opened. Try again.";
   }
 }
-async function openArchive(key){
+async function openArchive(key,openStory=true){
   cancelLookup();
   const generation=searchGeneration;
   $("lookup-status").textContent="Opening your season…";
@@ -856,7 +856,7 @@ async function openArchive(key){
   }
   profiles=[...profiles.filter(p=>!p.archive),data];
   if($("search-dialog").open)$("search-dialog").close();
-  switchProfile(data.key,undefined,true,prepared);
+  switchProfile(data.key,undefined,openStory,prepared);
   $("announce").textContent=data.stale?"Showing the season saved on "+data.refreshedAt.slice(0,10)+".":"Season opened for "+data.name+".";
 }
 function installFinder(){
@@ -1587,6 +1587,234 @@ function generateProfile(){
 
 "use strict";
 
+// The preview, download and native share all use the same rendered pixels.
+async function socialImage(src) {
+  if (!src) return null;
+  const image=new Image();
+  image.src=src;
+  await image.decode();
+  return image;
+}
+
+function drawSocialCard(p,s,art,emblem) {
+  const canvas=document.createElement("canvas");
+  canvas.width=1200;
+  canvas.height=900;
+  const ctx=canvas.getContext("2d");
+  const ink="#f6f5ee", muted="#c4cbd0", lime="#d3ff72", violet="#c9bcff";
+  ctx.textBaseline="top";
+  function text(value,x,y,width,size,color=ink,weight=600) {
+    ctx.fillStyle=color;
+    ctx.font=weight+" "+size+"px Arial, sans-serif";
+    const measured=ctx.measureText(value).width;
+    if (measured>width) ctx.font=weight+" "+(size*width/measured)+"px Arial, sans-serif";
+    ctx.fillText(value,x,y);
+  }
+  function lines(value,x,y,width,size,maxLines,color=ink) {
+    // Fit whole words first, then fit unusually long single words to their line.
+    let rows;
+    do {
+      ctx.font="700 "+size+"px Arial, sans-serif";
+      rows=[""];
+      for (const word of value.split(/\s+/)) {
+        const i=rows.length-1, joined=rows[i]?rows[i]+" "+word:word;
+        if (rows[i] && ctx.measureText(joined).width>width) rows.push(word);
+        else rows[i]=joined;
+      }
+      if (rows.length<=maxLines) break;
+      size-=2;
+    } while (size>12);
+    if (rows.length>maxLines) rows=rows.slice(0,maxLines-1).concat(rows.slice(maxLines-1).join(" "));
+    rows.forEach((row,i)=>text(row,x,y+i*size*1.04,width,size,color,700));
+  }
+  function imageBox(img,x,y,w,h,cover=false,focus=[.5,.5]) {
+    const scale=(cover?Math.max:Math.min)(w/img.naturalWidth,h/img.naturalHeight);
+    const dw=img.naturalWidth*scale, dh=img.naturalHeight*scale;
+    ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+    ctx.drawImage(img,x+(w-dw)*focus[0],y+(h-dh)*focus[1],dw,dh);
+    ctx.restore();
+  }
+  function rule(x,y,w) {
+    ctx.fillStyle="#4a5359";
+    ctx.fillRect(x,y,w,2);
+  }
+  const bg=ctx.createLinearGradient(0,0,1200,900);
+  bg.addColorStop(0,"#29343b"); bg.addColorStop(1,"#171b24");
+  ctx.fillStyle=bg; ctx.fillRect(0,0,1200,900);
+  text("RIFTBOUND WRAPPED",42,25,660,30,ink,700);
+  const season=p.year+(p.premierOnly?" PREMIER SEASON":" SEASON");
+  const finish=p.honors.bestMajor || p.placements[0];
+  const edition=s.hasRate && finish?season+"  /  "+pluralCount(p.events.length,"TOURNAMENT","TOURNAMENTS"):season;
+  ctx.textAlign="right"; text(edition,1158,25,615,30,muted); ctx.textAlign="left";
+  rule(0,78,1200);
+  const leftWidth=607, edge=696, floor=579;
+  if (art) {
+    imageBox(art,edge,80,1200-edge,floor-80,true,s.illustration.exportFocus || [.5,s.illustration.focusY ?? .5]);
+    const shade=ctx.createLinearGradient(0,347,0,floor);
+    shade.addColorStop(0,"rgba(13,17,21,0)"); shade.addColorStop(.55,"rgba(13,17,21,.73)"); shade.addColorStop(1,"rgba(13,17,21,.97)");
+    ctx.fillStyle=shade; ctx.fillRect(edge,347,1200-edge,floor-347);
+    const champion=shortLegend(s.legend);
+    const epithet=s.legend.slice(champion.length).replace(/^[\s,–—-]+/,"");
+    text(s.legendLabel,edge+24,epithet?427:466,455,28,ink);
+    text(champion,edge+24,epithet?462:504,455,54,ink,700);
+    if (epithet) text(epithet,edge+24,532,455,30,ink);
+  } else {
+    ctx.fillStyle="#282735"; ctx.fillRect(edge,80,1200-edge,floor-80);
+    if (emblem) imageBox(emblem,edge+70,145,364,266);
+    ctx.textAlign="center"; text(s.rank,(edge+1200)/2,emblem?433:306,450,59,violet,700); ctx.textAlign="left";
+  }
+  text(p.name,42,114,leftWidth,54,ink,700);
+  text("SEASON TITLE",44,213,leftWidth,27,muted);
+  ctx.font="700 83px Arial, sans-serif";
+  if (ctx.measureText(s.title).width<=leftWidth*1.25) text(s.title,40,267,leftWidth,83,lime,700);
+  else lines(s.title,40,258,leftWidth,83,2,lime);
+  if (art) {
+    if (emblem) imageBox(emblem,36,429,137,123);
+    text(s.rank,emblem?186:42,471,emblem?482:leftWidth,51,violet,700);
+  } else if (s.legend) {
+    text(s.legendLabel,42,460,leftWidth,27,muted);
+    text(s.legend,42,500,leftWidth,43,ink,700);
+  } else text("No Legend listed",42,493,leftWidth,34,muted);
+
+  ctx.fillStyle="#171c22"; ctx.fillRect(0,floor,1200,900-floor);
+  rule(0,floor,1200);
+  text(s.hasRate?"WIN RATE":"TOURNAMENTS",42,611,258,26,muted);
+  text(s.hasRate?s.rate:s.tournamentCount,40,655,268,69,lime,700);
+  text("MATCH RECORD",347,611,324,26,muted);
+  text(s.hasRate?record(s.scorecard):"—",345,655,328,65,ink,700);
+  text(s.hasRate?"Wins · losses · draws":"No record listed",347,737,324,27,muted);
+  if (s.hasRate) text(pluralCount(s.scorecard.sample,"match","matches"),42,737,268,27,muted);
+  if (finish) {
+    text(p.honors.bestMajor?"BEST REGIONAL FINISH":"BEST SOLO FINISH",edge+24,611,450,26,muted);
+    text(finishText(finish),edge+24,655,445,59,ink,700);
+    lines(finish.title,edge+24,730,446,28,2,muted);
+  } else {
+    text(s.hasRate?"TOURNAMENTS":"SEASON DATES",edge+24,611,450,26,muted);
+    text(s.hasRate?s.tournamentCount:s.period,edge+24,655,445,54,ink,700);
+    text("No finish listed",edge+24,737,445,27,muted);
+  }
+  rule(42,798,1116);
+  const tags=s.tags.map(t=>t.label);
+  if (tags.length) {
+    const label=tags.join("   ·   ");
+    text(label,42,831,1116,32,ink);
+  } else {
+    text(s.period,42,831,1116,32,muted);
+  }
+  return canvas;
+}
+
+let socialSeason;
+function seasonPngName(player,suffix="") {
+  return player.name.replace(/[^\p{L}\p{N}]+/gu,"-")+"-Wrapped-"+player.year+(player.premierOnly?"-Premier":"")+suffix+".png";
+}
+function setSocialSeason(player,summary) {
+  if (socialSeason?.url) URL.revokeObjectURL(socialSeason.url);
+  socialSeason={player,summary};
+  $("x-card-image").removeAttribute("src");
+  $("x-card-image").hidden=true;
+  $("x-card-actions").hidden=$("x-card-help").hidden=true;
+  $("x-download").removeAttribute("href");
+  $("x-post").removeAttribute("href");
+  $("x-share-status").textContent="";
+  $("x-native").disabled=false;
+  updateCardFormat();
+}
+
+function updateCardFormat() {
+  const wide=document.querySelector('input[name="card-format"]:checked').value==="x";
+  $("season-card").hidden=$("share").hidden=wide;
+  $("x-card-panel").hidden=!wide;
+  $("x-download").hidden=!wide || !socialSeason?.url;
+  if (!$("season-link").hidden) {
+    const url=new URL(location.href);
+    if (wide) url.searchParams.set("card","4x3");
+    else url.searchParams.delete("card");
+    if (location.href!==url.href) history.replaceState(null,"",url);
+    $("season-link").href=url.href;
+  }
+  if (wide) prepareSocialCard();
+  else fitNames($("season-card"));
+}
+
+function publicSeasonUrl(player) {
+  if (player.key==="import") return "";
+  const url=new URL("https://jdmetal.github.io/riftbound-wrapped/");
+  url.searchParams.set(player.archive?"archive":"player",player.key);
+  if (player.premierOnly) url.searchParams.set("scope","premier");
+  url.searchParams.set("card","4x3");
+  return url.href;
+}
+
+function socialShareData(season) {
+  const data={files:[season.file],text:[season.caption,season.link].filter(Boolean).join(" ")};
+  return navigator.canShare(data)?data:{files:data.files};
+}
+function supportsImageShare(file) {
+  try { return !!(file && navigator.share && navigator.canShare?.({files:[file]})); }
+  catch { return false; }
+}
+
+async function prepareSocialCard() {
+  const state=socialSeason;
+  if (!state || state.url || state.preparing) return;
+  state.preparing=true;
+  $("x-card-loading").hidden=false;
+  $("x-card-loading").firstElementChild.textContent="Preparing your card…";
+  $("x-card-retry").hidden=true;
+  const {player,summary:s}=state;
+  try {
+    const [art,emblem]=await Promise.all([socialImage(s.illustration?.src),socialImage(s.emblem)]);
+    if (state!==socialSeason) return;
+    const canvas=drawSocialCard(player,s,art,emblem);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+    if (!blob) throw new Error("Could not encode the season card");
+    if (state!==socialSeason) return;
+    const filename=seasonPngName(player,"-4x3");
+    state.url=URL.createObjectURL(blob);
+    const name=Array.from(player.name);
+    const byline=name.length>45?name.slice(0,44).join("")+"…":player.name;
+    state.caption=byline+"’s "+player.year+" Riftbound Wrapped"+(player.premierOnly?" (Premier)":"")+"\n"+s.title+" · "+s.rank+(s.hasRate?" · "+s.rate+" win rate":"");
+    state.link=publicSeasonUrl(player);
+    const intent=new URL("https://x.com/intent/tweet");
+    intent.searchParams.set("text",state.caption);
+    if (state.link) intent.searchParams.set("url",state.link);
+    $("x-post").href=intent.href;
+    $("x-download").href=state.url; $("x-download").download=filename;
+    const image=$("x-card-image"),finish=player.honors.bestMajor || player.placements[0];
+    image.alt=[player.name+"’s "+player.year+(player.premierOnly?" Premier":"")+" season",s.title+", "+s.rank,s.legend?s.legend+" ("+s.legendLabel.toLowerCase()+")":"No Legend listed",
+      s.hasRate?s.rate+" win rate, "+s.scoreLabel:s.scoreLabel,pluralCount(player.events.length,"tournament"),finish?finishText(finish)+" at "+finish.title:"No finish listed",...s.tags.map(t=>t.label)].join(". ")+".";
+    image.src=state.url; image.hidden=false;
+    $("x-download").hidden=$("x-card-panel").hidden;
+    $("x-card-loading").hidden=true;
+    $("x-card-actions").hidden=$("x-card-help").hidden=false;
+    if (typeof File!=="undefined") state.file=new File([blob],filename,{type:"image/png"});
+    $("x-native").hidden=!supportsImageShare(state.file);
+  } catch (error) {
+    if (state!==socialSeason) return;
+    $("x-card-loading").firstElementChild.textContent="Your card couldn’t load.";
+    $("x-card-retry").hidden=false;
+  } finally { state.preparing=false; }
+}
+
+document.querySelector(".card-formats").addEventListener("change",updateCardFormat);
+$("x-card-retry").onclick=prepareSocialCard;
+$("x-post").onclick=()=>{ $("x-download").click(); };
+$("x-native").onclick=async()=>{
+  const state=socialSeason;
+  if (!state?.file) return;
+  $("x-native").disabled=true;
+  $("x-share-status").textContent="Choose X in your device’s share menu.";
+  try {
+    await navigator.share(socialShareData(state));
+    if (state===socialSeason) $("x-share-status").textContent="";
+  } catch (error) {
+    if (state===socialSeason) $("x-share-status").textContent=error.name==="AbortError"?"":"Use Post on X to download the card and open a draft.";
+  } finally { if (state===socialSeason) $("x-native").disabled=false; }
+};
+
+"use strict";
+
 let chapters = [];
 let statsProfile;
 function stamp(p) {
@@ -1608,7 +1836,7 @@ function landing() {
   $("reader").hidden=true;
   syncStoryPlayback();
   const url = new URL(location.href);
-  url.searchParams.delete("archive"); url.searchParams.delete("player"); url.searchParams.delete("scope"); url.searchParams.delete("art");
+  url.searchParams.delete("archive"); url.searchParams.delete("player"); url.searchParams.delete("scope"); url.searchParams.delete("art"); url.searchParams.delete("card");
   try { history.replaceState(null,"",url); } catch {}
   window.scrollTo(0,0);
 }
@@ -1703,6 +1931,7 @@ function switchProfile(key, requestedScope, openStory=true, prepared) {
   url.searchParams.delete("player"); url.searchParams.delete("archive");
   url.searchParams.delete("scope");
   url.searchParams.delete("art");
+  url.searchParams.delete("card");
   if(premier&&key!=="import")url.searchParams.set("scope","premier");
   if(key!=="import")url.searchParams.set(data.archive?"archive":"player",key);
   try { history.replaceState(null,"",url); } catch {}
@@ -1722,7 +1951,9 @@ function showStats() {
   chapters=makeCards(profile);
   $("season-card-name").textContent=profile.name;
   $("season-card-year").textContent=profile.year;
-  $("season-card-scene").innerHTML=closingPortrait(portraitSummary(profile),"season-card-title");
+  const summary=portraitSummary(profile);
+  $("season-card-scene").innerHTML=closingPortrait(summary,"season-card-title");
+  setSocialSeason(profile,summary);
   $("snapshot-info").textContent=coverage(profile);
   $("collection-count").textContent=profile.name+" · "+profile.year;
   $("collection").innerHTML=chapters.map((c,i)=>'<button class="metric" data-stat="'+i+'"><span>'+esc(c.name)+'</span><strong>'+esc(c.figure)+'</strong><small>'+esc(c.unit)+'</small></button>').join("");
@@ -2122,8 +2353,8 @@ async function exportCard() {
   const button = $("share");
   if (button.disabled) return;
   const player = profile;
-  const source = $("season-card");
-  const width = source.getBoundingClientRect().width;
+  const width = $("season-card").getBoundingClientRect().width;
+  const source = $("season-card").cloneNode(true);
   const capture = document.createElement("iframe");
   capture.setAttribute("aria-hidden", "true");
   capture.tabIndex = -1;
@@ -2176,7 +2407,7 @@ async function exportCard() {
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
     link.href = url;
-    link.download = player.name.replace(/[^\p{L}\p{N}]+/gu, "-") + "-Wrapped-" + player.year + (player.premierOnly ? "-Premier" : "") + ".png";
+    link.download = seasonPngName(player);
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     $("announce").textContent = "Season card downloaded.";
@@ -2375,9 +2606,11 @@ document.addEventListener("keydown",event=>{
 installFinder();
 updatePlayers();
 const initialParams=new URLSearchParams(location.search);
+const openSocialCard=initialParams.get("card")==="4x3" && (initialParams.has("player") || initialParams.has("archive"));
+if (openSocialCard) document.querySelector('.card-formats input[value="x"]').checked=true;
 if(initialParams.has("archive")){
   $("search-dialog").showModal();
-  openArchive(initialParams.get("archive")).finally(()=>{if(!$("story-dialog").open)initializeLanding();});
+  openArchive(initialParams.get("archive"),!openSocialCard).finally(()=>{if($("reader").hidden && !$("story-dialog").open)initializeLanding();});
 } else {
   const sample=examples.find(p=>p.key===initialParams.get("player"));
   if (sample?.url) {
@@ -2387,8 +2620,8 @@ if(initialParams.has("archive")){
       return response.json();
     }).then(data=>{
       Object.assign(sample,data);
-      if (location.href===requestedUrl && !$("search-dialog").open) switchProfile(sample.key);
+      if (location.href===requestedUrl && !$("search-dialog").open) switchProfile(sample.key,undefined,!openSocialCard);
     }).catch(()=>{initializeLanding();$("announce").textContent="The season could not be opened. Search for the player to try again.";});
-  } else if (sample) switchProfile(sample.key);
+  } else if (sample) switchProfile(sample.key,undefined,!openSocialCard);
   else initializeLanding();
 }
