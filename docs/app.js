@@ -1654,9 +1654,7 @@ function switchProfile(key, requestedScope, openStory=true, prepared) {
   $("season-scope").value=premier?"premier":"all";
   profile=prepared && !premier ? prepared : computeProfile({...data,events:premier?majorEvents:data.events,premierOnly:premier});
   cards=editorialStories(profile);
-  finishCardTurn();
-  activeScene=null;
-  sceneCache.clear();
+  resetStoryDeck();
   $("story-dialog").setAttribute("aria-label","Season story for "+profile.name);
   $("progress").innerHTML=cards.map((c,i)=>'<button data-index="'+i+'" aria-label="'+esc("Story "+(i+1)+", "+c.kicker)+'"><span class="time-track" aria-hidden="true"></span></button>').join("");
   const url=new URL(location.href);
@@ -1712,9 +1710,12 @@ $("story-methods").parentElement.addEventListener("toggle", renderOpenEvidence);
 function setView(all){
   const dialog=$("story-dialog");
   if (all) {
-    if (dialog.open) dialog.close();
+    if (dialog.open) { alignDeck(); dialog.close(); }
     showStats();
-  } else if (!dialog.open) dialog.showModal();
+  } else if (!dialog.open) {
+    dialog.showModal();
+    alignDeck();
+  }
   syncStoryPlayback();
 }
 function portraitSummary(p){
@@ -1819,14 +1820,40 @@ function fitNames(root) {
   }
   for (const [label,size] of corrections) label.style.fontSize=size+"px";
 }
+const storyStage=$("stage");
 const sceneCache=new Map();
-let sceneGeneration=0,activeScene,cardTurn;
+let activeScene, deckWidth=0, destination=null, scrolling=false, touching=false;
+let route=[], stops=[], scrollTimer=0, prepGeneration=0;
+
+function resetStoryDeck() {
+  clearTimeout(scrollTimer);
+  prepGeneration++;
+  destination=null;
+  scrolling=touching=false;
+  sceneSizeObserver.disconnect();
+  activeScene=null;
+  sceneCache.clear();
+  route=cards.map((_,i)=>i);
+  stops=[];
+  const fragment=document.createDocumentFragment();
+  for (const i of route) {
+    // The marker stays in document flow when its card sticks underneath the next one.
+    const stop=document.createElement("span");
+    stop.className="story-stop";
+    stop.setAttribute("aria-hidden","true");
+    stops.push(stop);
+    fragment.append(stop,chapterScene(i));
+  }
+  storyStage.replaceChildren(fragment);
+  storyStage.scrollTo({left:0,behavior:"instant"});
+}
 function chapterScene(index) {
   if (sceneCache.has(index)) return sceneCache.get(index);
   const c=cards[index];
   const special=c.id==="final";
   const isPortrait=c.id==="opening"||special;
   const scene=document.createElement("div");
+  const template=document.createElement("template");
   scene.className="chapter-scene";
   const themes={calendar:1,home:1,identity:3,timeline:3,matchup:3,"tough-legend":2,nemesis:2,streak:2,regional:2,finish:2};
   scene.dataset.palette=String(themes[c.id] || 0);
@@ -1834,107 +1861,165 @@ function chapterScene(index) {
 
   if (isPortrait) {
     const summary=portraitSummary(profile);
-    scene.innerHTML=special?closingPortrait(summary):openingPortrait(c,summary);
+    template.innerHTML=special?closingPortrait(summary):openingPortrait(c,summary);
   } else {
-    scene.innerHTML=metricChapter(c);
+    template.innerHTML=metricChapter(c);
     if (c.id === "identity") {
-      const rows = scene.querySelectorAll(".story-leaders li");
+      const rows = template.content.querySelectorAll(".story-leaders li");
       rows.forEach((row,index) => {
         row.style.setProperty("--frequency", (100 * profile.legends[index].length / profile.legends[0].length) + "%");
       });
     }
   }
+  for (const img of template.content.querySelectorAll("img[src]")) {
+    img.dataset.src=img.getAttribute("src");
+    img.removeAttribute("src");
+    img.decoding="async";
+  }
+  scene.append(template.content);
   scene.querySelectorAll(".chapter-portrait figcaption b, .story-leaders b, .story-timeline b").forEach(label => label.classList.add("fit-name"));
   if (c.id === "opening") scene.querySelector("#chapter-title").classList.add("fit-name");
   const title=scene.querySelector("#chapter-title");
   title.removeAttribute("id");
   title.dataset.storyTitle="";
+  let words=0;
+  const text=document.createTreeWalker(scene,NodeFilter.SHOW_TEXT);
+  while (text.nextNode()) words+=text.currentNode.data.match(/\S+/g)?.length || 0;
+  scene.dataset.duration=Math.max(6500,Math.min(15500,3300+words*235));
+  scene.inert=true;
+  scene.setAttribute("aria-hidden","true");
   sceneCache.set(index,scene);
   return scene;
 }
-function finishCardTurn() {
-  if (!cardTurn) return;
-  const {animation,cover,under}=cardTurn;
-  cardTurn=null;
-  animation.onfinish=null;
-  animation.cancel();
-  delete cover.dataset.cover;
-  const outgoing=activeScene===cover ? under : cover;
-  delete outgoing.dataset.outgoing;
-  outgoing.remove();
-}
-function showChapter(index){
-  if (!cards[index]) return;
-  const direction=index<chapter?-1:1;
-  chapter=index;
-  const stage=$("stage");
-  const scene=chapterScene(index);
-  const previous=activeScene;
-  const animate=previous && previous!==scene && $("story-dialog").open && !motionPreference.matches && !document.hidden;
-  const reversing=animate && cardTurn && (scene===cardTurn.cover || scene===cardTurn.under);
-  if (!reversing) finishCardTurn();
-  for (const other of [...stage.children]) {
-    if (other===scene) continue;
-    sceneSizeObserver.unobserve(other);
-    other.querySelector("[data-story-title]").removeAttribute("id");
-    if (animate && other===previous) {
-      other.inert=true;
-      other.setAttribute("aria-hidden","true");
-      other.dataset.outgoing="";
-    } else other.remove();
+function setRoute(from,to) {
+  const lower=Math.min(from,to), upper=Math.max(from,to);
+  route=[];
+  for (const [i,scene] of sceneCache) {
+    const skipped=i>lower && i<upper;
+    stops[i].hidden=scene.hidden=skipped;
+    if (!skipped) route.push(i);
   }
-  activeScene=scene;
-  scene.inert=false;
-  delete scene.dataset.outgoing;
-  scene.removeAttribute("aria-hidden");
-  scene.querySelector("[data-story-title]").id="chapter-title";
-  if (!scene.isConnected) stage.append(scene);
-  [...$("progress").children].forEach((el,i)=>{
-    if(i===index)el.setAttribute("aria-current","step");else el.removeAttribute("aria-current");
-    el.toggleAttribute("data-read",i<index);
-  });
+}
+function readyScene(index) {
+  const scene=sceneCache.get(index);
+  if (!scene || scene.hasAttribute("data-near")) return;
+  scene.setAttribute("data-built","");
+  scene.setAttribute("data-near","");
   sceneSizeObserver.observe(scene);
-  // The next card covers the current one. Going back uncovers the card below.
-  if (reversing) {
-    cardTurn.animation.reverse();
-  } else if (animate) {
-    const cover=direction>0 ? scene : previous;
-    const under=direction>0 ? previous : scene;
-    cover.dataset.cover="";
-    const frames=[{transform:"translateX(100%)"},{transform:"translateX(0)"}];
-    const animation=cover.animate(direction>0 ? frames : frames.reverse(),
-      {duration:230,easing:"cubic-bezier(.32,0,.2,1)",fill:"both"});
-    cardTurn={cover,under,animation};
-    animation.onfinish=finishCardTurn;
-  }
-  startStoryScene(scene);
-  const generation=++sceneGeneration;
-  if (cards[index+1]) {
-    const prepare=()=>{
-      if (generation!==sceneGeneration || !$("story-dialog").open) return;
-      const next=chapterScene(index+1);
-      next.inert=true;
-      next.setAttribute("aria-hidden","true");
-      // Lay out the two dense sections of the closing card on separate frames.
-      // The visible card always displays every section, even after a rapid tap.
-      const sections=[...next.querySelectorAll(".closer-copy,.closing-honors")];
-      for (const section of sections) section.dataset.preparing="";
-      stage.append(next);
-      sceneSizeObserver.observe(next);
-      for (const img of next.querySelectorAll("img")) img.decode().catch(()=>{});
-      function revealSection() {
-        const section=sections.shift();
-        if (!section) return;
-        delete section.dataset.preparing;
-        if (sections.length) requestAnimationFrame(revealSection);
-      }
-      if (sections.length) requestAnimationFrame(()=>requestAnimationFrame(revealSection));
-    };
-    const whenIdle=()=>window.requestIdleCallback ? requestIdleCallback(prepare,{timeout:250}) : setTimeout(prepare,0);
-    if (cardTurn) cardTurn.animation.finished.then(whenIdle,()=>{});
-    else whenIdle();
+  for (const img of scene.querySelectorAll("img[data-src]")) {
+    img.src=img.dataset.src;
+    delete img.dataset.src;
+    img.decode().catch(()=>{});
   }
 }
+function prepareDeck() {
+  const generation=++prepGeneration;
+  const idle=callback=>window.requestIdleCallback ? requestIdleCallback(callback,{timeout:180}) : setTimeout(callback,32);
+  const order=[...sceneCache.keys()].sort((a,b)=>Math.abs(a-chapter)-Math.abs(b-chapter));
+  function prepare() {
+    if (generation!==prepGeneration || destination!==null || scrolling || touching || !$("story-dialog").open) return;
+    for (const [i,scene] of sceneCache) {
+      if (Math.abs(i-chapter)>1 && scene.hasAttribute("data-near")) {
+        scene.removeAttribute("data-near");
+        sceneSizeObserver.unobserve(scene);
+      }
+    }
+    while (order.length) {
+      const i=order.shift(), scene=sceneCache.get(i);
+      if (Math.abs(i-chapter)<=1 && !scene.hasAttribute("data-near")) readyScene(i);
+      else if (!scene.hasAttribute("data-built")) scene.setAttribute("data-built","");
+      else continue;
+      // Give the browser a frame to lay out this card before preparing another.
+      if (order.length) requestAnimationFrame(()=>idle(prepare));
+      break;
+    }
+  }
+  idle(prepare);
+}
+function selectChapter(index) {
+  if (activeScene) {
+    activeScene.inert=true;
+    activeScene.setAttribute("aria-hidden","true");
+    activeScene.querySelector("[data-story-title]").removeAttribute("id");
+  }
+  chapter=index;
+  readyScene(index);
+  activeScene=sceneCache.get(index);
+  activeScene.inert=false;
+  activeScene.removeAttribute("aria-hidden");
+  activeScene.querySelector("[data-story-title]").id="chapter-title";
+  for (let i=0;i<cards.length;i++) {
+    const button=$("progress").children[i];
+    if (i===index) button.setAttribute("aria-current","step");
+    else button.removeAttribute("aria-current");
+    button.toggleAttribute("data-read",i<index);
+  }
+  startStoryScene(activeScene);
+}
+function alignDeck() {
+  clearTimeout(scrollTimer);
+  destination=null;
+  scrolling=false;
+  if (!activeScene) return;
+  if (route.length!==cards.length) setRoute(chapter,chapter);
+  storyStage.scrollTo({left:chapter*deckWidth,behavior:"instant"});
+  prepareDeck();
+  syncStoryPlayback();
+}
+function showChapter(index) {
+  if (!cards[index]) return;
+  const from=chapter;
+  if (!activeScene || !deckWidth || !shouldAnimateTurn() || index===from) {
+    selectChapter(index);
+    alignDeck();
+    return;
+  }
+  let source=route.indexOf(from), target=route.indexOf(index);
+  if (target<0 || Math.abs(target-source)>1) {
+    // A jump across several chapters still travels just one card width.
+    setRoute(from,index);
+    source=route.indexOf(from);
+    target=route.indexOf(index);
+    storyStage.scrollTo({left:source*deckWidth,behavior:"instant"});
+  }
+  destination=index;
+  selectChapter(index);
+  const left=target*deckWidth;
+  if (Math.abs(storyStage.scrollLeft-left)<1) alignDeck();
+  else storyStage.scrollTo({left,behavior:"smooth"});
+  syncStoryPlayback();
+}
+function shouldAnimateTurn() {
+  return $("story-dialog").open && !motionPreference.matches && !document.hidden;
+}
+function settleDeck() {
+  if (!activeScene || !deckWidth || !$("story-dialog").open || touching) return;
+  const left=storyStage.scrollLeft;
+  const slot=Math.round(left/deckWidth);
+  const index=route[slot];
+  if (index===undefined || Math.abs(left-slot*deckWidth)>2 || (destination!==null && index!==destination)) return;
+  destination=null;
+  scrolling=false;
+  if (index!==chapter) selectChapter(index);
+  if (route.length!==cards.length) alignDeck();
+  else prepareDeck();
+  syncStoryPlayback();
+}
+if ("onscrollend" in storyStage) storyStage.addEventListener("scrollend",settleDeck);
+else {
+  storyStage.addEventListener("scroll",()=>{
+    if (!scrolling) { scrolling=true; syncStoryPlayback(); }
+    clearTimeout(scrollTimer);
+    scrollTimer=setTimeout(settleDeck,120);
+  },{passive:true});
+}
+storyStage.addEventListener("wheel",event=>{
+  if (event.deltaX || event.shiftKey) {
+    destination=null;
+    readyScene(chapter-1);
+    readyScene(chapter+1);
+  }
+},{passive:true});
 function detail(label,title,html){
   $("detail-label").textContent=label;
   $("detail-title").textContent=title;
@@ -2037,6 +2122,7 @@ $("progress").onclick=e=>{const b=e.target.closest("button");if(b)showChapter(Nu
 
 $("story-tab").onclick=()=>setView(false);
 $("close-story").onclick=()=>setView(true);
+$("story-dialog").addEventListener("cancel",alignDeck);
 $("story-dialog").addEventListener("click", event => {
   if (!event.composedPath().includes(storyFrame)) setView(true);
 });
@@ -2073,8 +2159,7 @@ function syncStoryPlayback() {
   button.title = mode;
   $("stage").setAttribute("aria-live", manualPause ? "polite" : "off");
   const visible=$("story-dialog").open && !document.hidden;
-  if (!visible || motionPreference.matches) finishCardTurn();
-  const running = !manualPause && !storyFinished && storyInView && visible && !document.querySelector("dialog[open]:not(#story-dialog)");
+  const running = !manualPause && !storyFinished && destination===null && !scrolling && !touching && storyInView && visible && !document.querySelector("dialog[open]:not(#story-dialog)");
   if (chapterClock && chapterClock.playState!=="finished") {
     if (running) chapterClock.play();
     else chapterClock.pause();
@@ -2087,13 +2172,9 @@ function startStoryScene(scene) {
     chapterClock.cancel();
   }
   storyFinished = false;
-  let words = 0;
-  const text = document.createTreeWalker(scene, NodeFilter.SHOW_TEXT);
-  while (text.nextNode()) words += text.currentNode.data.match(/\S+/g)?.length || 0;
-  const duration = Math.max(6500, Math.min(15500, 3300 + words * 235));
   const fill = $("progress").children[chapter].firstElementChild;
   chapterClock = fill.animate([{transform:"scaleX(0)"},{transform:"scaleX(1)"}],
-    {duration,fill:"both",easing:"linear"});
+    {duration:Number(scene.dataset.duration),fill:"both",easing:"linear"});
   chapterClock.onfinish = () => {
     if (chapter + 1 < cards.length) showChapter(chapter + 1);
     else { storyFinished = true; syncStoryPlayback(); }
@@ -2111,19 +2192,31 @@ $("story-playback").onclick = () => {
 };
 motionPreference.addEventListener("change", () => {
   manualPause = motionPreference.matches;
+  if (manualPause) alignDeck();
   syncStoryPlayback();
 });
 new IntersectionObserver(([entry]) => {
   storyInView = entry.isIntersecting && entry.intersectionRatio >= .35;
   syncStoryPlayback();
 },{threshold:[0,.35]}).observe(reel);
-document.addEventListener("visibilitychange", syncStoryPlayback);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) alignDeck();
+  syncStoryPlayback();
+});
 const playbackObserver = new MutationObserver(syncStoryPlayback);
 for (const dialog of document.querySelectorAll("dialog")) playbackObserver.observe(dialog,{attributes:true,attributeFilter:["open"]});
 
 const storyFrame=reel.closest(".story-frame");
 // ResizeObserver runs after layout and before paint, including the first frame of a new chapter.
-const sceneSizeObserver=new ResizeObserver(entries=>{for(const entry of entries) fitNames(entry.target);});
+const measuredScenes=new WeakMap();
+const sceneSizeObserver=new ResizeObserver(entries=>{
+  for (const {target,contentRect:{width,height}} of entries) {
+    const last=measuredScenes.get(target);
+    if (!width || (last?.width===width && last.height===height)) continue;
+    fitNames(target);
+    measuredScenes.set(target,{width,height});
+  }
+});
 function sizeStoryFrame([{contentRect:{width,height}}]) {
   if (!width) return;
   // Keep the chapter layout intact on short landscape screens; scale its entire frame.
@@ -2134,10 +2227,20 @@ function sizeStoryFrame([{contentRect:{width,height}}]) {
   reel.style.transform=scale===1?"none":"scale("+scale+")";
 }
 new ResizeObserver(sizeStoryFrame).observe(storyFrame);
+new ResizeObserver(([entry])=>{
+  const width=entry.contentRect.width;
+  if (width && width!==deckWidth) {
+    deckWidth=width;
+    alignDeck();
+  }
+}).observe(storyStage);
 new ResizeObserver(() => fitNames($("season-card"))).observe($("season-card"));
 document.fonts.addEventListener("loadingdone", () => {
   fitNames($("season-card"));
-  fitNames(activeScene);
+  for (const scene of sceneCache.values()) {
+    measuredScenes.delete(scene);
+    if (scene.hasAttribute("data-near") && !scene.hidden && $("story-dialog").open) fitNames(scene);
+  }
 });
 function isStoryControl(target){
   return Boolean(target.closest("a, button, input, select, textarea, summary, [role=button]"));
@@ -2149,24 +2252,23 @@ function turnAt(clientX){
 reel.addEventListener("click",event=>{
   if(!isStoryControl(event.target) && !window.getSelection()?.toString())turnAt(event.clientX);
 });
-let touchOrigin;
-reel.addEventListener("touchstart",event=>{
-  touchOrigin=event.touches.length===1 && !isStoryControl(event.target)?event.touches[0]:null;
+// The scroller follows the finger and snaps natively. A stationary tap produces
+// the same click as a mouse. The browser suppresses that click after a drag.
+storyStage.addEventListener("touchstart",()=>{
+  touching=true;
+  destination=null;
+  readyScene(chapter-1);
+  readyScene(chapter+1);
+  syncStoryPlayback();
 },{passive:true});
-reel.addEventListener("touchcancel",()=>{touchOrigin=null;});
-reel.addEventListener("touchend",event=>{
-  const start=touchOrigin,end=event.changedTouches[0];
-  touchOrigin=null;
-  if(!start || event.touches.length || start.identifier!==end.identifier)return;
-  const dx=end.clientX-start.clientX,dy=end.clientY-start.clientY;
-  const swipe=Math.abs(dx)>45 && Math.abs(dx)>1.5*Math.abs(dy);
-  const tap=Math.hypot(dx,dy)<12;
-  if(!swipe && (!tap || !event.cancelable))return;
-  // Suppress the synthetic click after handling a touch. One gesture turns once.
-  if(event.cancelable)event.preventDefault();
-  if(swipe)showChapter(chapter+(dx<0?1:-1));
-  else turnAt(end.clientX);
-},{passive:false});
+function releaseTouch() {
+  touching=false;
+  if (deckWidth) scrolling=Math.abs(storyStage.scrollLeft-route.indexOf(chapter)*deckWidth)>2;
+  settleDeck();
+  syncStoryPlayback();
+}
+storyStage.addEventListener("touchend",releaseTouch,{passive:true});
+storyStage.addEventListener("touchcancel",releaseTouch,{passive:true});
 document.addEventListener("keydown",event=>{
   if(!$("story-dialog").open||document.querySelector("dialog[open]:not(#story-dialog)")||
      event.altKey||["INPUT","SELECT","TEXTAREA"].includes(event.target.tagName)||event.target.isContentEditable)return;
