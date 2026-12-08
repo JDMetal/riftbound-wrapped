@@ -1623,7 +1623,10 @@ function drawSeasonCard(p,s,art,emblem,wide) {
   ctx.scale(canvas.width/w,canvas.width/w);
   ctx.imageSmoothingQuality="high";
   ctx.textBaseline="top";
-  const pad=wide?46:60, span=w-2*pad, center=w/2;
+  const unit=wide?8:12, pad=unit*(wide?6:5), span=w-2*pad, center=w/2;
+  const gutter=2*unit, columnWidth=(span-gutter)/2;
+  const leftX=pad+columnWidth/2, rightX=w-leftX;
+  const metaSize=wide?22:32, headerY=4*unit;
   const corner=28;
   const paper="#fffaf4", muted="#c4cbd0", base="#141820";
   function font(size,weight) { ctx.font=weight+" "+size+"px Arial, sans-serif"; }
@@ -1631,9 +1634,13 @@ function drawSeasonCard(p,s,art,emblem,wide) {
     value=String(value);
     font(size,weight);
     const measured=ctx.measureText(value).width;
-    if (measured>width) font(size*width/measured,weight);
+    if (measured>width) {
+      size*=width/measured;
+      font(size,weight);
+    }
     ctx.fillStyle=color; ctx.textAlign=align;
     ctx.fillText(value,x,y);
+    return size;
   }
   function fill(x,y,width,height,paint) {
     ctx.fillStyle=paint; ctx.fillRect(x,y,width,height);
@@ -1670,22 +1677,23 @@ function drawSeasonCard(p,s,art,emblem,wide) {
     [0,"rgba(9,13,22,.84)"],[.48,"rgba(9,13,22,.73)"],[.65,"rgba(9,13,22,.67)"],
     [.84,"rgba(9,13,22,.25)"],[1,"rgba(9,13,22,0)"]
   ]));
-  text("RIFTBOUND WRAPPED",pad,wide?31:51,span*.7,wide?20:30,paper,700);
-  text(p.year,w-pad,wide?29:47,span*.25,wide?24:38,paper,700,"right");
+  text("RIFTBOUND WRAPPED  ·  "+p.year,pad,headerY,span,metaSize,paper,700);
   ctx.save();
   ctx.shadowColor="rgba(5,9,16,.85)"; ctx.shadowBlur=wide?6:9;
-  text(p.name,pad-2,wide?57:112,span,wide?65:92,paper,750);
-  text(s.title,pad,wide?129:220,span,wide?34:51,"#f1e4ce",600);
+  const nameY=headerY+metaSize+unit;
+  const nameSize=text(p.name,pad,nameY,span,wide?64:92,paper,750);
+  text(s.title,pad,nameY+nameSize+unit,span,Math.min(wide?32:48,nameSize),"#f1e4ce",600);
   ctx.restore();
 
   const legendY=wide?324:931;
-  if (s.legend) text(s.legendLabel,center,legendY,span,wide?23:32,paper,600,"center");
-  text(s.legend || "No Legend listed",center,legendY+(wide?29:48),span,wide?41:64,paper,700,"center");
+  const legendNameY=legendY+metaSize+unit;
+  if (s.legend) text(s.legendLabel,pad,legendY,span,metaSize,paper);
+  const legendSize=text(s.legend || "No Legend listed",pad,legendNameY,span,wide?40:60,paper,700);
   const scope=(p.premierOnly?"Premier · ":"")+pluralCount(p.events.length,"tournament","tournaments");
-  const scopeY=legendY+(wide?76:123), scopeSize=wide?22:31;
-  text(scope,center,scopeY,span,scopeSize,muted,500,"center");
+  const scopeY=legendNameY+legendSize+unit;
+  text(scope,pad,scopeY,span,metaSize,muted,500);
 
-  const tagFont=wide?25:36, tagH=wide?45:69, gap=wide?10:16, inset=wide?15:23;
+  const tagFont=wide?24:34, tagH=tagFont+2.5*unit, gap=unit, inset=2*unit;
   const badges=s.tags.map(tag=>{
     const style=badgeStyle(tag);
     const label=tag.kind==="rc-competitor"?"RC competitor":tag.label;
@@ -1697,24 +1705,26 @@ function drawSeasonCard(p,s,art,emblem,wide) {
   const rowWidth=row=>row.reduce((sum,b)=>sum+b.width,0)+gap*Math.max(0,row.length-1);
   const rows=badges.length?[badges]:[];
   if (!wide && rowWidth(badges)>span) {
-    // At most three honors. Keep the more compact neighboring pair together.
-    const cut=badges.length===3 && rowWidth(badges.slice(0,2))<=rowWidth(badges.slice(1))?2:1;
+    // Fill the first row first. If neither pair fits, shrink the narrower pair.
+    const firstPair=rowWidth(badges.slice(0,2));
+    const cut=badges.length===3 && (firstPair<=span || firstPair<=rowWidth(badges.slice(1)))?2:1;
     rows.splice(0,1,badges.slice(0,cut),badges.slice(cut));
   }
 
   const finish=p.honors.bestMajor || (wide?p.placements[0]:null);
-  const titleOffset=wide?29:48, titleSize=wide?34:49, fallbackSize=wide?26:39;
+  const titleOffset=metaSize+unit, titleSize=wide?32:46, fallbackSize=metaSize;
   const finishH=finish?titleOffset+titleSize:fallbackSize;
   const markH=wide?72:128, markW=markH*1.6, captionGap=wide?8:16, labelSize=wide?28:43;
   const statsH=markH+captionGap+labelSize;
-  const periodSize=wide?23:36, footerH=badges.length?rows.length*tagH+(rows.length-1)*gap:periodSize;
-  const tagY=h-(wide?31:51)-footerH;
-  const legendBottom=scopeY+scopeSize;
-  const blockGap=(tagY-legendBottom-statsH-finishH)/3;
+  const footerH=badges.length?rows.length*tagH+(rows.length-1)*gap:metaSize;
+  const tagY=h-headerY-footerH;
+  const legendBottom=scopeY+metaSize;
+  const freeSpace=tagY-legendBottom-statsH-finishH;
+  const honorsGap=Math.min(4*unit,freeSpace/3);
+  const blockGap=(freeSpace-honorsGap)/2;
   const statsY=legendBottom+blockGap, finishY=statsY+statsH+blockGap;
 
   // Both columns share an optical center for the figure and a baseline for its caption.
-  const columnWidth=span*.43, leftX=center-columnWidth/2, rightX=center+columnWidth/2;
   const figureY=statsY+markH/2;
   const labelY=statsY+markH+captionGap+labelSize/2;
   if (emblem) imageBox(emblem,leftX-markW/2,statsY,markW,markH);
@@ -1729,9 +1739,9 @@ function drawSeasonCard(p,s,art,emblem,wide) {
 
   if (finish) {
     const heading=p.honors.bestMajor?"Best regional finish":"Best solo finish";
-    text(heading+"  ·  "+finishText(finish),center,finishY,span,wide?23:34,muted,600,"center");
-    text(finish.title,center,finishY+titleOffset,span,titleSize,paper,700,"center");
-  } else text("No regional finish listed",center,finishY,span,fallbackSize,muted,600,"center");
+    text(heading+"  ·  "+finishText(finish),pad,finishY,span,metaSize,muted);
+    text(finish.title,pad,finishY+titleOffset,span,titleSize,paper,700);
+  } else text("No regional finish listed",pad,finishY,span,fallbackSize,muted);
 
   function sparkle(x,y,r) {
     ctx.beginPath(); ctx.moveTo(x,y-r); ctx.quadraticCurveTo(x+r*.16,y-r*.15,x+r,y);
@@ -1753,14 +1763,14 @@ function drawSeasonCard(p,s,art,emblem,wide) {
   }
   rows.forEach((row,i)=>{
     const gaps=gap*(row.length-1), shrink=Math.min(1,(span-gaps)/(rowWidth(row)-gaps));
-    let x=center-Math.min(span,rowWidth(row))/2;
+    let x=pad;
     for (const badge of row) {
       const width=badge.width*shrink;
       drawBadge(badge,x,tagY+i*(tagH+gap),width);
       x+=width+gap;
     }
   });
-  if (!s.tags.length) text(s.period,center,tagY,span,periodSize,muted,500,"center");
+  if (!s.tags.length) text(s.period,pad,tagY,span,metaSize,muted,500);
   ctx.restore();
 
   // A continuous tinted rim with two short reflections, baked into the PNG.
