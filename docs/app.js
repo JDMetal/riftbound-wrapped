@@ -231,28 +231,32 @@ function seasonTitle(p, majors, topFinishes, championships) {
 
 function seasonTags(solo, majors, championships, topFinishes) {
   const tags=[];
-  const add=(label,reason,events)=>tags.push({label,reason,events});
+  const add=(kind,label,reason,events,extra)=>tags.push({kind,label,reason,events,...extra});
+  const wins=topFinishes.filter(e=>e.place===1 && majorKind(e)==="RQ");
+  if(wins.length)add("rq-winner","RQ winner","You finished first at a Regional Qualifier main event.",wins);
   if(championships.length){
-    add("Regional Championship competitor","You played in a Regional Championship main event.",championships);
+    add("rc-competitor","Regional Championship competitor","You played in a Regional Championship main event.",championships);
   }
   const known=solo.filter(e=>asText(e.deck?.name));
   const champions=groups(known,e=>cleanLegend(shortLegend(e.deck.name)).replace(/[‘’]/g,"'"),
     (_,events)=>shortLegend(events[0].deck.name));
   const lead=champions[0];
   if(lead && lead.length>=3 && lead.length/known.length>=.60 && known.length/solo.length>=.50){
-    add(lead.label+" main","You brought "+lead.label+" to "+lead.length+" of the "+known.length+
-      " solo tournaments that listed your Legend. You had results from "+solo.length+" solo tournaments in total.",known);
+    const printing=groups(lead.items,e=>cleanLegend(e.deck.name))[0].items;
+    add("legend-main",lead.label+" main","You brought "+lead.label+" to "+lead.length+" of the "+known.length+
+      " solo tournaments that listed your Legend. You had results from "+solo.length+" solo tournaments in total.",known,
+      {legend:printing[0].deck.name,domains:printing.find(e=>e.deck.domains?.length===2)?.deck.domains});
   }else if(champions.length>=3 && known.length>=4){
-    add("Legend explorer","You brought "+champions.length+" different champions to the "+known.length+" solo tournaments that listed your Legend.",known);
+    add("explorer","Legend explorer","You brought "+champions.length+" different champions to the "+known.length+" solo tournaments that listed your Legend.",known);
   }
   const topEights=topFinishes.filter(e=>e.place<=8);
-  if(topEights.length>=2)add("Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
+  if(topEights.length>=2)add("top-eight","Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
   const qualifiers=majors.filter(e=>majorKind(e)==="RQ");
-  if(qualifiers.length>=3)add("RQ regular","You played in "+qualifiers.length+" Regional Qualifier main events.",qualifiers);
+  if(qualifiers.length>=3)add("rq-regular","RQ regular","You played in "+qualifiers.length+" Regional Qualifier main events.",qualifiers);
   const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));
-  if(locals.length>=3)add("Local regular","You played in "+locals.length+" local tournaments, counting Nexus Nights, Summoner Skirmishes and events listed as local.",locals);
-  if(qualifiers.length && qualifiers.length<3 && !championships.length){
-    add("RQ competitor","You played in a Regional Qualifier main event.",qualifiers);
+  if(locals.length>=3)add("local","Local regular","You played in "+locals.length+" local tournaments, counting Nexus Nights, Summoner Skirmishes and events listed as local.",locals);
+  if(qualifiers.length && qualifiers.length<3 && !championships.length && !wins.length){
+    add("rq-competitor","RQ competitor","You played in a Regional Qualifier main event.",qualifiers);
   }
   return tags.slice(0,3);
 }
@@ -1587,6 +1591,166 @@ function generateProfile(){
 
 "use strict";
 
+const domainColors={Fury:"#a02730",Calm:"#166940",Mind:"#225da2",Body:"#9e481b",Chaos:"#663c9d",Order:"#886410"};
+
+function badgeStyle(tag) {
+  const tones={
+    "explorer":["#533968","#462f6e"], "top-eight":["#884550","#592d37"],
+    "rq-regular":["#875329","#5c3926"], "local":["#206555","#204641"],
+    "rq-competitor":["#315f76","#2a435f"]
+  };
+  if (tag.kind==="rq-winner") return {colors:["#bf8126","#f5c46b","#fff2b7","#e0a544","#f3ce79"],ink:"#39240a",shine:true};
+  if (tag.kind==="rc-competitor") return {colors:["#79a8cc","#b9e8f4","#eefbff","#b5bee8","#cfdefa"],ink:"#172a40",shine:true};
+  if (tag.kind==="legend-main") {
+    const key=tag.legend.toLowerCase().replace(/[^a-z0-9]/g,"");
+    const domains=cardLibrary.backdrops[key]?.domains || tag.domains || [];
+    const colors=domains.map(d=>domainColors[d]).filter(Boolean);
+    if (colors.length===2) return {colors,ink:"#fff"};
+  }
+  return {colors:tones[tag.kind] || ["#464853","#313845"],ink:"#fff"};
+}
+
+function drawSeasonCard(p,s,art,emblem,wide) {
+  const canvas=document.createElement("canvas");
+  canvas.width=wide?1200:1080;
+  canvas.height=wide?900:1920;
+  const ctx=canvas.getContext("2d"), w=1000, h=canvas.height*w/canvas.width;
+  ctx.scale(canvas.width/w,canvas.width/w);
+  ctx.imageSmoothingQuality="high";
+  ctx.textBaseline="top";
+  const pad=wide?42:60, span=w-2*pad;
+  const paper="#fffaf4", muted="#c4cbd0", base="#141820";
+  function font(size,weight) { ctx.font=weight+" "+size+"px Arial, sans-serif"; }
+  function text(value,x,y,width,size,color=paper,weight=600,align="left") {
+    value=String(value);
+    font(size,weight);
+    const measured=ctx.measureText(value).width;
+    if (measured>width) font(size*width/measured,weight);
+    ctx.fillStyle=color; ctx.textAlign=align;
+    ctx.fillText(value,x,y);
+  }
+  function fill(x,y,width,height,paint) {
+    ctx.fillStyle=paint; ctx.fillRect(x,y,width,height);
+  }
+  function gradient(x1,y1,x2,y2,stops) {
+    const g=ctx.createLinearGradient(x1,y1,x2,y2);
+    for (const [at,color] of stops) g.addColorStop(at,color);
+    return g;
+  }
+  function imageBox(img,x,y,width,height,cover=false,focus=[.5,.5]) {
+    const scale=(cover?Math.max:Math.min)(width/img.naturalWidth,height/img.naturalHeight);
+    const dw=img.naturalWidth*scale, dh=img.naturalHeight*scale;
+    ctx.save(); ctx.beginPath(); ctx.rect(x,y,width,height); ctx.clip();
+    ctx.drawImage(img,x+(width-dw)*focus[0],y+(height-dh)*focus[1],dw,dh);
+    ctx.restore();
+  }
+  const artEnd=wide?532:1190;
+  fill(0,0,w,h,base);
+  if (art) {
+    imageBox(art,0,0,w,artEnd,true,s.illustration.exportFocus || [.5,s.illustration.focusY ?? .4]);
+  } else {
+    fill(0,0,w,artEnd,gradient(0,0,w,artEnd,[[0,"#293342"],[.56,"#435160"],[1,"#302b40"]]));
+  }
+  // Fade all the way to the same ink as the lower card before the crop ends.
+  fill(0,0,w,artEnd,gradient(0,0,0,artEnd,[
+    [0,"rgba(20,24,32,0)"],[wide ? .28 : .42,"rgba(20,24,32,0)"],
+    [wide ? .59 : .70,"rgba(20,24,32,.55)"],[wide ? .75 : .81,"rgba(20,24,32,.83)"],
+    [.94,"rgba(20,24,32,.97)"],[1,base]
+  ]));
+  const topEnd=wide?275:470;
+  fill(0,0,w,topEnd,gradient(0,0,0,topEnd,[
+    [0,"rgba(9,13,22,.84)"],[.48,"rgba(9,13,22,.73)"],[.65,"rgba(9,13,22,.67)"],
+    [.84,"rgba(9,13,22,.25)"],[1,"rgba(9,13,22,0)"]
+  ]));
+  text("RIFTBOUND WRAPPED",pad,wide?24:51,span*.7,wide?20:30,paper,700);
+  text(p.year,w-pad,wide?22:47,span*.25,wide?24:38,paper,700,"right");
+  ctx.save();
+  ctx.shadowColor="rgba(5,9,16,.85)"; ctx.shadowBlur=wide?6:9;
+  text(p.name,pad-2,wide?53:112,span,wide?65:92,paper,750);
+  text(s.title,pad,wide?125:220,span,wide?34:51,"#f1e4ce",600);
+  ctx.restore();
+
+  const legendY=wide?343:936;
+  if (s.legend) text(s.legendLabel,pad,legendY,span,wide?25:32,paper);
+  text(s.legend || "No Legend listed",pad,legendY+(wide?27:48),span,wide?41:64,paper,700);
+  const scope=(p.premierOnly?"Premier · ":"")+pluralCount(p.events.length,"tournament","tournaments");
+  text(scope,pad,legendY+(wide?75:123),span,wide?23:31,muted,500);
+
+  const statsY=wide?473:1156, badgeW=wide?104:157, valueGap=wide?10:17;
+  if (emblem) imageBox(emblem,pad,statsY,badgeW,wide?91:157);
+  const rankX=pad+(emblem?badgeW+valueGap:0);
+  text(s.rank,rankX,statsY+(wide?27:49),w*.50-rankX-8,wide?39:62,paper,700);
+  const right=w-pad;
+  text("Win rate",right,statsY-(wide?3:7),span*.43,wide?20:31,muted,600,"right");
+  text(s.hasRate?s.rate:"—",right,statsY+(wide?18:32),span*.43,wide?50:84,"#dcffa1",700,"right");
+  text(s.scoreLabel,right,statsY+(wide?74:125),span*.50,wide?20:34,muted,500,"right");
+  if (s.hasRate) {
+    const length=wide?184:302; let left=right-length;
+    for (const [key,color] of [["W","#c2e88c"],["L","#c18b9e"],["D","#a6a6b0"]]) {
+      const n=length*s.scorecard[key]/s.scorecard.sample;
+      fill(left,statsY+(wide?103:176),n,wide?3:5,color); left+=n;
+    }
+  }
+
+  const finish=p.honors.bestMajor || (wide?p.placements[0]:null);
+  const finishY=wide?600:1423;
+  fill(pad,finishY-(wide?15:35),span,1,"#454950");
+  if (finish) {
+    const heading=p.honors.bestMajor?"Best regional finish":"Best solo finish";
+    text(heading+"  ·  "+finishText(finish),pad,finishY,span,wide?24:34,muted);
+    text(finish.title,pad,finishY+(wide?28:48),span,wide?34:49,paper,700);
+  } else text("No regional finish listed",pad,finishY,span,wide?26:39,muted);
+
+  function sparkle(x,y,r) {
+    ctx.beginPath(); ctx.moveTo(x,y-r); ctx.quadraticCurveTo(x+r*.16,y-r*.15,x+r,y);
+    ctx.quadraticCurveTo(x+r*.16,y+r*.15,x,y+r); ctx.quadraticCurveTo(x-r*.16,y+r*.15,x-r,y);
+    ctx.quadraticCurveTo(x-r*.16,y-r*.15,x,y-r); ctx.fill();
+  }
+  const tagFont=wide?25:36, tagH=wide?45:69, gap=wide?10:16, inset=wide?15:23;
+  const badges=s.tags.map(tag=>{
+    const style=badgeStyle(tag);
+    const label=tag.kind==="rc-competitor"?"RC competitor":tag.label;
+    font(tagFont,700);
+    const sparkleSpace=style.shine?tagFont:0;
+    const width=Math.min(span,Math.ceil(ctx.measureText(label).width)+2*inset+sparkleSpace);
+    return {style,label,width,sparkleSpace};
+  });
+  const rowWidth=row=>row.reduce((sum,b)=>sum+b.width,0)+gap*Math.max(0,row.length-1);
+  const rows=[badges];
+  if (!wide && rowWidth(badges)>span) {
+    // At most three honors. Keep the more compact neighboring pair together.
+    const cut=badges.length===3 && rowWidth(badges.slice(0,2))<=rowWidth(badges.slice(1))?2:1;
+    rows.splice(0,1,badges.slice(0,cut),badges.slice(cut));
+  }
+  const tagY=wide?681:1580;
+  function drawBadge({style,label,sparkleSpace},x,y,tw) {
+    const ramp=style.colors.map((c,i)=>[i/(style.colors.length-1),c]);
+    ctx.beginPath(); ctx.roundRect(x,y,tw,tagH,tagH/2);
+    ctx.fillStyle=gradient(x,y+tagH,x+tw,y,ramp); ctx.fill();
+    ctx.lineWidth=style.shine?2.5:1.5; ctx.strokeStyle=style.shine?"#fff8ddcc":"#ffffff55"; ctx.stroke();
+    if (style.shine) {
+      ctx.fillStyle=style.ink;
+      sparkle(x+inset+tagFont*.34,y+tagH*.52,tagFont*.45);
+      ctx.fillStyle="#fff"; sparkle(x+inset+tagFont*.34,y+tagH*.52,tagFont*.29);
+      sparkle(x+inset+tagFont*.69,y+tagH*.31,tagFont*.18);
+    }
+    text(label,x+inset+sparkleSpace,y+(tagH-tagFont)/2,tw-2*inset-sparkleSpace,tagFont,style.ink,700);
+  }
+  rows.forEach((row,i)=>{
+    const gaps=gap*(row.length-1), shrink=Math.min(1,(span-gaps)/(rowWidth(row)-gaps));
+    let x=pad;
+    for (const badge of row) {
+      const width=badge.width*shrink;
+      drawBadge(badge,x,tagY+i*(tagH+gap),width);
+      x+=width+gap;
+    }
+  });
+  if (!s.tags.length) text(s.period,pad,tagY,span,wide?23:36,muted,500);
+  return canvas;
+}
+
+"use strict";
+
 // The preview, download and native share all use the same rendered pixels.
 async function socialImage(src) {
   if (!src) return null;
@@ -1596,124 +1760,23 @@ async function socialImage(src) {
   return image;
 }
 
-function drawSocialCard(p,s,art,emblem) {
-  const canvas=document.createElement("canvas");
-  canvas.width=1200;
-  canvas.height=900;
-  const ctx=canvas.getContext("2d");
-  const ink="#f6f5ee", muted="#c4cbd0", lime="#d3ff72", violet="#c9bcff";
-  ctx.textBaseline="top";
-  function text(value,x,y,width,size,color=ink,weight=600) {
-    ctx.fillStyle=color;
-    ctx.font=weight+" "+size+"px Arial, sans-serif";
-    const measured=ctx.measureText(value).width;
-    if (measured>width) ctx.font=weight+" "+(size*width/measured)+"px Arial, sans-serif";
-    ctx.fillText(value,x,y);
-  }
-  function lines(value,x,y,width,size,maxLines,color=ink) {
-    // Fit whole words first, then fit unusually long single words to their line.
-    let rows;
-    do {
-      ctx.font="700 "+size+"px Arial, sans-serif";
-      rows=[""];
-      for (const word of value.split(/\s+/)) {
-        const i=rows.length-1, joined=rows[i]?rows[i]+" "+word:word;
-        if (rows[i] && ctx.measureText(joined).width>width) rows.push(word);
-        else rows[i]=joined;
-      }
-      if (rows.length<=maxLines) break;
-      size-=2;
-    } while (size>12);
-    if (rows.length>maxLines) rows=rows.slice(0,maxLines-1).concat(rows.slice(maxLines-1).join(" "));
-    rows.forEach((row,i)=>text(row,x,y+i*size*1.04,width,size,color,700));
-  }
-  function imageBox(img,x,y,w,h,cover=false,focus=[.5,.5]) {
-    const scale=(cover?Math.max:Math.min)(w/img.naturalWidth,h/img.naturalHeight);
-    const dw=img.naturalWidth*scale, dh=img.naturalHeight*scale;
-    ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
-    ctx.drawImage(img,x+(w-dw)*focus[0],y+(h-dh)*focus[1],dw,dh);
-    ctx.restore();
-  }
-  function rule(x,y,w) {
-    ctx.fillStyle="#4a5359";
-    ctx.fillRect(x,y,w,2);
-  }
-  const bg=ctx.createLinearGradient(0,0,1200,900);
-  bg.addColorStop(0,"#29343b"); bg.addColorStop(1,"#171b24");
-  ctx.fillStyle=bg; ctx.fillRect(0,0,1200,900);
-  text("RIFTBOUND WRAPPED",42,25,660,30,ink,700);
-  const season=p.year+(p.premierOnly?" PREMIER SEASON":" SEASON");
-  const finish=p.honors.bestMajor || p.placements[0];
-  const edition=s.hasRate && finish?season+"  /  "+pluralCount(p.events.length,"TOURNAMENT","TOURNAMENTS"):season;
-  ctx.textAlign="right"; text(edition,1158,25,615,30,muted); ctx.textAlign="left";
-  rule(0,78,1200);
-  const leftWidth=607, edge=696, floor=579;
-  if (art) {
-    imageBox(art,edge,80,1200-edge,floor-80,true,s.illustration.exportFocus || [.5,s.illustration.focusY ?? .5]);
-    const shade=ctx.createLinearGradient(0,347,0,floor);
-    shade.addColorStop(0,"rgba(13,17,21,0)"); shade.addColorStop(.55,"rgba(13,17,21,.73)"); shade.addColorStop(1,"rgba(13,17,21,.97)");
-    ctx.fillStyle=shade; ctx.fillRect(edge,347,1200-edge,floor-347);
-    const champion=shortLegend(s.legend);
-    const epithet=s.legend.slice(champion.length).replace(/^[\s,–—-]+/,"");
-    text(s.legendLabel,edge+24,epithet?427:466,455,28,ink);
-    text(champion,edge+24,epithet?462:504,455,54,ink,700);
-    if (epithet) text(epithet,edge+24,532,455,30,ink);
-  } else {
-    ctx.fillStyle="#282735"; ctx.fillRect(edge,80,1200-edge,floor-80);
-    if (emblem) imageBox(emblem,edge+70,145,364,266);
-    ctx.textAlign="center"; text(s.rank,(edge+1200)/2,emblem?433:306,450,59,violet,700); ctx.textAlign="left";
-  }
-  text(p.name,42,114,leftWidth,54,ink,700);
-  text("SEASON TITLE",44,213,leftWidth,27,muted);
-  ctx.font="700 83px Arial, sans-serif";
-  if (ctx.measureText(s.title).width<=leftWidth*1.25) text(s.title,40,267,leftWidth,83,lime,700);
-  else lines(s.title,40,258,leftWidth,83,2,lime);
-  if (art) {
-    if (emblem) imageBox(emblem,36,429,137,123);
-    text(s.rank,emblem?186:42,471,emblem?482:leftWidth,51,violet,700);
-  } else if (s.legend) {
-    text(s.legendLabel,42,460,leftWidth,27,muted);
-    text(s.legend,42,500,leftWidth,43,ink,700);
-  } else text("No Legend listed",42,493,leftWidth,34,muted);
-
-  ctx.fillStyle="#171c22"; ctx.fillRect(0,floor,1200,900-floor);
-  rule(0,floor,1200);
-  text(s.hasRate?"WIN RATE":"TOURNAMENTS",42,611,258,26,muted);
-  text(s.hasRate?s.rate:s.tournamentCount,40,655,268,69,lime,700);
-  text("MATCH RECORD",347,611,324,26,muted);
-  text(s.hasRate?record(s.scorecard):"—",345,655,328,65,ink,700);
-  text(s.hasRate?"Wins · losses · draws":"No record listed",347,737,324,27,muted);
-  if (s.hasRate) text(pluralCount(s.scorecard.sample,"match","matches"),42,737,268,27,muted);
-  if (finish) {
-    text(p.honors.bestMajor?"BEST REGIONAL FINISH":"BEST SOLO FINISH",edge+24,611,450,26,muted);
-    text(finishText(finish),edge+24,655,445,59,ink,700);
-    lines(finish.title,edge+24,730,446,28,2,muted);
-  } else {
-    text(s.hasRate?"TOURNAMENTS":"SEASON DATES",edge+24,611,450,26,muted);
-    text(s.hasRate?s.tournamentCount:s.period,edge+24,655,445,54,ink,700);
-    text("No finish listed",edge+24,737,445,27,muted);
-  }
-  rule(42,798,1116);
-  const tags=s.tags.map(t=>t.label);
-  if (tags.length) {
-    const label=tags.join("   ·   ");
-    text(label,42,831,1116,32,ink);
-  } else {
-    text(s.period,42,831,1116,32,muted);
-  }
-  return canvas;
-}
-
 let socialSeason;
 function seasonPngName(player,suffix="") {
   return player.name.replace(/[^\p{L}\p{N}]+/gu,"-")+"-Wrapped-"+player.year+(player.premierOnly?"-Premier":"")+suffix+".png";
 }
 function setSocialSeason(player,summary) {
-  if (socialSeason?.url) URL.revokeObjectURL(socialSeason.url);
-  socialSeason={player,summary};
-  $("x-card-image").removeAttribute("src");
-  $("x-card-image").hidden=true;
+  for (const card of Object.values(socialSeason?.formats || {})) {
+    if (card.url) URL.revokeObjectURL(card.url);
+  }
+  socialSeason={player,summary,formats:{portrait:{},x:{}}};
+  for (const format of ["portrait","x"]) {
+    const image=$(format+"-card-image");
+    image.hidden=true;
+    image.removeAttribute("src");
+    image.alt="";
+  }
   $("x-card-actions").hidden=$("x-card-help").hidden=true;
+  $("share").removeAttribute("href");
   $("x-download").removeAttribute("href");
   $("x-post").removeAttribute("href");
   $("x-share-status").textContent="";
@@ -1723,9 +1786,10 @@ function setSocialSeason(player,summary) {
 
 function updateCardFormat() {
   const wide=document.querySelector('input[name="card-format"]:checked').value==="x";
-  $("season-card").hidden=$("share").hidden=wide;
+  $("season-card").hidden=wide;
+  $("share").hidden=wide || !socialSeason?.formats.portrait.url;
   $("x-card-panel").hidden=!wide;
-  $("x-download").hidden=!wide || !socialSeason?.url;
+  $("x-download").hidden=!wide || !socialSeason?.formats.x.url;
   if (!$("season-link").hidden) {
     const url=new URL(location.href);
     if (wide) url.searchParams.set("card","4x3");
@@ -1733,8 +1797,7 @@ function updateCardFormat() {
     if (location.href!==url.href) history.replaceState(null,"",url);
     $("season-link").href=url.href;
   }
-  if (wide) prepareSocialCard();
-  else fitNames($("season-card"));
+  prepareSocialCard(wide?"x":"portrait");
 }
 
 function publicSeasonUrl(player) {
@@ -1755,50 +1818,60 @@ function supportsImageShare(file) {
   catch { return false; }
 }
 
-async function prepareSocialCard() {
-  const state=socialSeason;
-  if (!state || state.url || state.preparing) return;
-  state.preparing=true;
-  $("x-card-loading").hidden=false;
-  $("x-card-loading").firstElementChild.textContent="Preparing your card…";
-  $("x-card-retry").hidden=true;
+function cardDescription(player,s,wide) {
+  const finish=player.honors.bestMajor || (wide?player.placements[0]:null);
+  return [player.name+"’s "+player.year+(player.premierOnly?" Premier":"")+" season",s.title+", "+s.rank,
+    s.legend?s.legend+" ("+s.legendLabel.toLowerCase()+")":"No Legend listed",
+    s.hasRate?s.rate+" win rate, "+s.scoreLabel:s.scoreLabel,pluralCount(player.events.length,"tournament"),
+    finish?finishText(finish)+" at "+finish.title:"No regional finish listed",...s.tags.map(t=>t.label)].join(". ")+".";
+}
+
+async function prepareSocialCard(format) {
+  const state=socialSeason, card=state?.formats[format];
+  if (!card || card.url || card.preparing) return;
+  card.preparing=true;
+  const wide=format==="x", loading=$(format+"-card-loading"), retry=$(format+"-card-retry");
+  const download=wide?$("x-download"):$("share");
+  loading.hidden=false; retry.hidden=true;
+  loading.firstElementChild.textContent="Preparing your card…";
   const {player,summary:s}=state;
   try {
     const [art,emblem]=await Promise.all([socialImage(s.illustration?.src),socialImage(s.emblem)]);
     if (state!==socialSeason) return;
-    const canvas=drawSocialCard(player,s,art,emblem);
+    const canvas=drawSeasonCard(player,s,art,emblem,wide);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
     if (!blob) throw new Error("Could not encode the season card");
     if (state!==socialSeason) return;
-    const filename=seasonPngName(player,"-4x3");
-    state.url=URL.createObjectURL(blob);
-    const name=Array.from(player.name);
-    const byline=name.length>45?name.slice(0,44).join("")+"…":player.name;
-    state.caption=byline+"’s "+player.year+" Riftbound Wrapped"+(player.premierOnly?" (Premier)":"")+"\n"+s.title+" · "+s.rank+(s.hasRate?" · "+s.rate+" win rate":"");
-    state.link=publicSeasonUrl(player);
-    const intent=new URL("https://x.com/intent/tweet");
-    intent.searchParams.set("text",state.caption);
-    if (state.link) intent.searchParams.set("url",state.link);
-    $("x-post").href=intent.href;
-    $("x-download").href=state.url; $("x-download").download=filename;
-    const image=$("x-card-image"),finish=player.honors.bestMajor || player.placements[0];
-    image.alt=[player.name+"’s "+player.year+(player.premierOnly?" Premier":"")+" season",s.title+", "+s.rank,s.legend?s.legend+" ("+s.legendLabel.toLowerCase()+")":"No Legend listed",
-      s.hasRate?s.rate+" win rate, "+s.scoreLabel:s.scoreLabel,pluralCount(player.events.length,"tournament"),finish?finishText(finish)+" at "+finish.title:"No finish listed",...s.tags.map(t=>t.label)].join(". ")+".";
-    image.src=state.url; image.hidden=false;
-    $("x-download").hidden=$("x-card-panel").hidden;
-    $("x-card-loading").hidden=true;
-    $("x-card-actions").hidden=$("x-card-help").hidden=false;
-    if (typeof File!=="undefined") state.file=new File([blob],filename,{type:"image/png"});
-    $("x-native").hidden=!supportsImageShare(state.file);
+    const filename=seasonPngName(player,wide?"-4x3":"");
+    card.url=URL.createObjectURL(blob);
+    const image=$(format+"-card-image");
+    image.alt=cardDescription(player,s,wide);
+    image.src=card.url; image.hidden=false;
+    loading.hidden=true;
+    download.href=card.url; download.download=filename;
+    download.hidden=(wide?$("x-card-panel"):$("season-card")).hidden;
+    if (wide) {
+      const name=Array.from(player.name);
+      const byline=name.length>45?name.slice(0,44).join("")+"…":player.name;
+      state.caption=byline+"’s "+player.year+" Riftbound Wrapped"+(player.premierOnly?" (Premier)":"")+"\n"+s.title+" · "+s.rank+(s.hasRate?" · "+s.rate+" win rate":"");
+      state.link=publicSeasonUrl(player);
+      const intent=new URL("https://x.com/intent/tweet");
+      intent.searchParams.set("text",state.caption);
+      if (state.link) intent.searchParams.set("url",state.link);
+      $("x-post").href=intent.href;
+      $("x-card-actions").hidden=$("x-card-help").hidden=false;
+      if (typeof File!=="undefined") state.file=new File([blob],filename,{type:"image/png"});
+      $("x-native").hidden=!supportsImageShare(state.file);
+    }
   } catch (error) {
     if (state!==socialSeason) return;
-    $("x-card-loading").firstElementChild.textContent="Your card couldn’t load.";
-    $("x-card-retry").hidden=false;
-  } finally { state.preparing=false; }
+    loading.firstElementChild.textContent="Your card couldn’t load.";
+    retry.hidden=false;
+  } finally { card.preparing=false; }
 }
 
 document.querySelector(".card-formats").addEventListener("change",updateCardFormat);
-$("x-card-retry").onclick=prepareSocialCard;
+for (const format of ["portrait","x"]) $(format+"-card-retry").onclick=()=>prepareSocialCard(format);
 $("x-post").onclick=()=>{ $("x-download").click(); };
 $("x-native").onclick=async()=>{
   const state=socialSeason;
@@ -1949,11 +2022,7 @@ function showStats() {
   if (statsProfile===profile) return;
   statsProfile=profile;
   chapters=makeCards(profile);
-  $("season-card-name").textContent=profile.name;
-  $("season-card-year").textContent=profile.year;
-  const summary=portraitSummary(profile);
-  $("season-card-scene").innerHTML=closingPortrait(summary,"season-card-title");
-  setSocialSeason(profile,summary);
+  setSocialSeason(profile,portraitSummary(profile));
   $("snapshot-info").textContent=coverage(profile);
   $("collection-count").textContent=profile.name+" · "+profile.year;
   $("collection").innerHTML=chapters.map((c,i)=>'<button class="metric" data-stat="'+i+'"><span>'+esc(c.name)+'</span><strong>'+esc(c.figure)+'</strong><small>'+esc(c.unit)+'</small></button>').join("");
@@ -1961,7 +2030,6 @@ function showStats() {
   $("source-content").replaceChildren();
   $("story-methods").replaceChildren();
   renderOpenEvidence();
-  fitNames($("season-card"));
   window.scrollTo(0,0);
 }
 function renderOpenEvidence() {
@@ -2050,12 +2118,12 @@ function metricChapter(c) {
     '<span>'+esc(c.unit)+'</span></div>'+(c.field||"")+'</div>'+
     '<div class="chapter-copy">'+(chartFirst?"":visual)+'<p class="story-context">'+esc(c.context)+'</p></div>';
 }
-function closingPortrait(s,titleId="chapter-title"){
+function closingPortrait(s){
   const bands=["W","L","D"].filter(r=>s.scorecard[r]>0).map(r=>'<i data-result="'+r+'" style="flex:'+s.scorecard[r]+'"></i>').join("");
   const emblem=s.emblem?'<img class="rank-emblem" alt="" src="'+s.emblem+'">':"";
   const tags=s.tags.map(t=>'<li>'+esc(t.label)+'</li>').join("");
   return storyPortrait(s.illustration,s.legend?'<span>'+esc(s.legendLabel)+'</span><b class="fit-name">'+esc(s.legend)+'</b>':'',profile.year)+'<div class="chapter-copy closer-copy"><div class="closing-honors">'+
-    '<div class="closing-title"><p class="story-kicker">Season title</p><h2 id="'+titleId+'">'+esc(s.title)+'</h2></div>'+
+    '<div class="closing-title"><p class="story-kicker">Season title</p><h2 id="chapter-title">'+esc(s.title)+'</h2></div>'+
     '<div class="closing-rank">'+emblem+'<strong>'+esc(s.rank)+'</strong></div></div>'+
     '<div class="portrait-score">'+(s.hasRate?'<span class="portrait-rate">'+esc(s.rate)+'</span><b>win rate</b>':"")+
     '<span class="portrait-wld">'+esc(s.scoreLabel)+'</span></div>'+
@@ -2336,90 +2404,6 @@ function detail(label,title,html){
   $("detail-content").innerHTML=html;
   $("detail-dialog").showModal();
 }
-// Capture only the share card. The tournament archive and the story controls stay outside the capture document.
-let captureLibrary;
-function loadCaptureLibrary(){
-  if (window.html2canvas) return Promise.resolve();
-  if (!captureLibrary) captureLibrary=new Promise((resolve,reject)=>{
-    const script=document.createElement("script");
-    script.src=$("capture-library").dataset.src;
-    script.onload=resolve;
-    script.onerror=()=>{script.remove();captureLibrary=null;reject(new Error("Could not load PNG renderer"));};
-    document.head.append(script);
-  });
-  return captureLibrary;
-}
-async function exportCard() {
-  const button = $("share");
-  if (button.disabled) return;
-  const player = profile;
-  const width = $("season-card").getBoundingClientRect().width;
-  const source = $("season-card").cloneNode(true);
-  const capture = document.createElement("iframe");
-  capture.setAttribute("aria-hidden", "true");
-  capture.tabIndex = -1;
-  capture.className = "capture-frame";
-  capture.width = Math.ceil(width);
-  capture.height = Math.ceil(width * 16 / 9);
-  button.disabled = true;
-  button.textContent = "Creating PNG…";
-  try {
-    await loadCaptureLibrary();
-    document.body.append(capture);
-    const doc = capture.contentDocument;
-    for (const style of document.querySelectorAll("head style")) doc.head.append(style.cloneNode(true));
-    doc.documentElement.style.fontSize = getComputedStyle(document.documentElement).fontSize;
-    const card = doc.importNode(source, true);
-    card.style.width = width + "px";
-    doc.body.append(card);
-    await Promise.all([...card.querySelectorAll("img")].map(image => image.decode()));
-    card.getBoundingClientRect();
-    await doc.fonts.ready;
-
-    // Draw from the original print at export resolution. The DOM renderer doesn't implement object-fit.
-    const scale = 1080 / width;
-    for (const image of card.querySelectorAll("img")) {
-      const css = doc.defaultView.getComputedStyle(image);
-      const box = image.getBoundingClientRect();
-      const crop = doc.createElement("canvas");
-      crop.width = Math.max(1, Math.round(box.width * scale));
-      crop.height = Math.max(1, Math.round(box.height * scale));
-      const fit = css.objectFit === "contain" ? Math.min : Math.max;
-      const zoom = fit(crop.width / image.naturalWidth, crop.height / image.naturalHeight);
-      const drawWidth = image.naturalWidth * zoom, drawHeight = image.naturalHeight * zoom;
-      const [x, y] = css.objectPosition.split(" ").map(percent => parseFloat(percent) / 100);
-      crop.getContext("2d").drawImage(image, (crop.width - drawWidth) * x, (crop.height - drawHeight) * y, drawWidth, drawHeight);
-      crop.className = image.className;
-      Object.assign(crop.style, {
-        display: "block", position: css.position, inset: css.inset,
-        width: box.width + "px", height: box.height + "px", zIndex: "0"
-      });
-      image.replaceWith(crop);
-    }
-    const canvas = doc.createElement("canvas");
-    canvas.width = 1080;
-    canvas.height = 1920;
-    await html2canvas(card.querySelector(".reel"), {
-      canvas, scale, backgroundColor: null, logging: false
-    });
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("PNG encoding failed");
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.href = url;
-    link.download = seasonPngName(player);
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    $("announce").textContent = "Season card downloaded.";
-  } catch (error) {
-    console.error("Season card export failed", error);
-    $("announce").textContent = "Could not create the PNG. Try downloading it again.";
-  } finally {
-    capture.remove();
-    button.disabled = false;
-    button.textContent = "Download PNG";
-  }
-}
 $("brand-home").onclick=e=>{e.preventDefault();landing();};
 $("back-home").onclick=landing;
 $("season-scope").onchange=()=>switchProfile(profile.key,$("season-scope").value,$("story-dialog").open);
@@ -2451,7 +2435,6 @@ $("copy-season").onclick=e=>{
   if(navigator.clipboard)navigator.clipboard.writeText(location.href).then(()=>b.textContent="Link copied",()=>window.prompt("Copy your season link",location.href));
   else window.prompt("Copy your season link",location.href);
 };
-$("share").onclick=exportCard;
 
 const reel=$("stage").closest(".reel");
 // The segmented progress bar is the chapter clock. Pausing it preserves the exact position.
@@ -2558,9 +2541,7 @@ new ResizeObserver(([entry])=>{
     alignDeck();
   }
 }).observe(storyStage);
-new ResizeObserver(() => fitNames($("season-card"))).observe($("season-card"));
 document.fonts.addEventListener("loadingdone", () => {
-  fitNames($("season-card"));
   for (const scene of sceneCache.values()) {
     measuredScenes.delete(scene);
     if (scene.hasAttribute("data-near") && !scene.hidden && $("story-dialog").open) fitNames(scene);

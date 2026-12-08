@@ -359,28 +359,32 @@ function seasonTitle(p, majors, topFinishes, championships) {
 
 function seasonTags(solo, majors, championships, topFinishes) {
   const tags=[];
-  const add=(label,reason,events)=>tags.push({label,reason,events});
+  const add=(kind,label,reason,events,extra)=>tags.push({kind,label,reason,events,...extra});
+  const wins=topFinishes.filter(e=>e.place===1 && majorKind(e)==="RQ");
+  if(wins.length)add("rq-winner","RQ winner","You finished first at a Regional Qualifier main event.",wins);
   if(championships.length){
-    add("Regional Championship competitor","You played in a Regional Championship main event.",championships);
+    add("rc-competitor","Regional Championship competitor","You played in a Regional Championship main event.",championships);
   }
   const known=solo.filter(e=>asText(e.deck?.name));
   const champions=groups(known,e=>cleanLegend(shortLegend(e.deck.name)).replace(/[‘’]/g,"'"),
     (_,events)=>shortLegend(events[0].deck.name));
   const lead=champions[0];
   if(lead && lead.length>=3 && lead.length/known.length>=.60 && known.length/solo.length>=.50){
-    add(lead.label+" main","You brought "+lead.label+" to "+lead.length+" of the "+known.length+
-      " solo tournaments that listed your Legend. You had results from "+solo.length+" solo tournaments in total.",known);
+    const printing=groups(lead.items,e=>cleanLegend(e.deck.name))[0].items;
+    add("legend-main",lead.label+" main","You brought "+lead.label+" to "+lead.length+" of the "+known.length+
+      " solo tournaments that listed your Legend. You had results from "+solo.length+" solo tournaments in total.",known,
+      {legend:printing[0].deck.name,domains:printing.find(e=>e.deck.domains?.length===2)?.deck.domains});
   }else if(champions.length>=3 && known.length>=4){
-    add("Legend explorer","You brought "+champions.length+" different champions to the "+known.length+" solo tournaments that listed your Legend.",known);
+    add("explorer","Legend explorer","You brought "+champions.length+" different champions to the "+known.length+" solo tournaments that listed your Legend.",known);
   }
   const topEights=topFinishes.filter(e=>e.place<=8);
-  if(topEights.length>=2)add("Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
+  if(topEights.length>=2)add("top-eight","Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
   const qualifiers=majors.filter(e=>majorKind(e)==="RQ");
-  if(qualifiers.length>=3)add("RQ regular","You played in "+qualifiers.length+" Regional Qualifier main events.",qualifiers);
+  if(qualifiers.length>=3)add("rq-regular","RQ regular","You played in "+qualifiers.length+" Regional Qualifier main events.",qualifiers);
   const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));
-  if(locals.length>=3)add("Local regular","You played in "+locals.length+" local tournaments, counting Nexus Nights, Summoner Skirmishes and events listed as local.",locals);
-  if(qualifiers.length && qualifiers.length<3 && !championships.length){
-    add("RQ competitor","You played in a Regional Qualifier main event.",qualifiers);
+  if(locals.length>=3)add("local","Local regular","You played in "+locals.length+" local tournaments, counting Nexus Nights, Summoner Skirmishes and events listed as local.",locals);
+  if(qualifiers.length && qualifiers.length<3 && !championships.length && !wins.length){
+    add("rq-competitor","RQ competitor","You played in a Regional Qualifier main event.",qualifiers);
   }
   return tags.slice(0,3);
 }
