@@ -1605,7 +1605,7 @@ function legendDomains(name,reported) {
 const badgeStyles={
   "rq-winner":{colors:["#bf8126","#f5c46b","#fff2b7","#e0a544","#f3ce79"],ink:"#39240a",shine:true},
   "rc-competitor":{label:"RC competitor",compact:"RC player",colors:["#79a8cc","#b9e8f4","#eefbff","#b5bee8","#cfdefa"],ink:"#172a40",shine:true},
-  "rc-winner":{colors:["#8ea2da","#e3d6ff","#fff4d0","#a7d6e8"],ink:"#242344",icon:"crown"},
+  "rc-winner":{compact:"RC champ",colors:["#8ea2da","#e3d6ff","#fff4d0","#a7d6e8"],ink:"#242344",icon:"crown"},
   "regional-finalist":{compact:"Runner-up",colors:["#adbac8","#e2e8ee","#b6c4d2"],ink:"#202d3f",icon:"podium"},
   "regional-top-eight":{compact:"Top 8",colors:["#854a2d","#5a3223"],icon:"podium"},
   "local-champion":{compact:"Local champ",colors:["#793147","#582741"],icon:"crown"},
@@ -1613,7 +1613,7 @@ const badgeStyles={
   "win-streak":{colors:["#8c3628","#663226"],icon:"flame"},
   "on-tour":{colors:["#166470","#214868"],icon:"compass"},
   "explorer":{compact:"Explorer",colors:["#533968","#462f6e"]},
-  "top-eight":{colors:["#884550","#592d37"]},
+  "top-eight":{compact:"Pro",colors:["#884550","#592d37"]},
   "rq-regular":{colors:["#875329","#5c3926"]},
   "local":{colors:["#206555","#204641"]},
   "rq-competitor":{compact:"RQ player",colors:["#315f76","#2a435f"]}
@@ -1636,6 +1636,25 @@ function badgeStyle(tag) {
 }
 
 const seasonCardSizes={"9x16":[1080,1920],"7x8":[1120,1280]};
+
+// Three awards give at most eight wordings to compare. Keep the Legend's name
+// and as many full phrases as the row allows, in their original award order.
+function tagPhrasesToShorten(options,overflow) {
+  if (overflow<=.25) return [];
+  let choices=[{shortened:[],saved:0,losesName:false}];
+  for (const option of options) {
+    if (option.saving<=0) continue;
+    choices=choices.concat(choices.map(choice=>({
+      shortened:[...choice.shortened,option],
+      saved:choice.saved+option.saving,
+      losesName:choice.losesName || option.main
+    })));
+  }
+  const fits=choices.filter(choice=>choice.saved+.25>=overflow);
+  if (!fits.length) return options.filter(option=>option.saving>0);
+  fits.sort((a,b)=>a.losesName-b.losesName || a.shortened.length-b.shortened.length || a.saved-b.saved);
+  return fits[0].shortened;
+}
 
 function drawSeasonCard(p,s,art,emblem,format) {
   const compact=format==="7x8";
@@ -1718,9 +1737,7 @@ function drawSeasonCard(p,s,art,emblem,format) {
   });
   const gaps=gap*Math.max(0,badges.length-1);
   let rowWidth=badges.reduce((sum,b)=>sum+b.width,gaps);
-  // Abbreviate without reordering. Keep the specific Legend's name whenever it fits.
-  for (const badge of badges.filter(b=>b.saving>0).sort((a,b)=>a.main-b.main || b.saving-a.saving)) {
-    if (rowWidth<=span) break;
+  for (const badge of tagPhrasesToShorten(badges,rowWidth-span)) {
     badge.label=badge.style.compact;
     badge.width-=badge.saving;
     rowWidth-=badge.saving;
@@ -2189,15 +2206,21 @@ function fitNames(root) {
   const tagLabels=[...root.querySelectorAll(".season-tags .fit-name")];
   const variants=tagLabels.filter(el=>el.hasAttribute("data-compact"));
   for (const el of variants) el.textContent=el.dataset.full;
-  const saving=el=>el.dataset.full.length-el.dataset.compact.length;
-  variants.sort((a,b)=>a.hasAttribute("data-main")-b.hasAttribute("data-main") || saving(b)-saving(a));
-  for (const el of variants) {
-    const crowded=tagLabels.some(tag=>{
-      range.selectNodeContents(tag);
-      return range.getBoundingClientRect().width>tag.getBoundingClientRect().width+.25;
-    });
-    if (!crowded) break;
-    if (saving(el)>0) el.textContent=el.dataset.compact;
+  if (variants.length && variants[0].getClientRects().length) {
+    const inkWidth=el=>{
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().width;
+    };
+    const full=new Map(tagLabels.map(el=>[el,inkWidth(el)]));
+    const overflow=tagLabels.reduce((sum,el)=>sum+Math.max(0,full.get(el)-el.getBoundingClientRect().width),0);
+    if (overflow>.25) {
+      for (const el of variants) el.textContent=el.dataset.compact;
+      const options=variants.map(el=>({el,main:el.hasAttribute("data-main"),saving:full.get(el)-inkWidth(el)}));
+      const shortened=new Set(tagPhrasesToShorten(options,overflow));
+      for (const option of options) {
+        if (!shortened.has(option)) option.el.textContent=option.el.dataset.full;
+      }
+    }
   }
   const oversized = [];
   for (const label of labels) {
