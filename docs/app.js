@@ -1786,7 +1786,7 @@ function closingPortrait(s,titleId="chapter-title"){
   const tags=s.tags.map(t=>'<li>'+esc(t.label)+'</li>').join("");
   return storyPortrait(s.illustration,s.legend?'<span>'+esc(s.legendLabel)+'</span><b class="fit-name">'+esc(s.legend)+'</b>':'',profile.year)+'<div class="chapter-copy closer-copy"><div class="closing-honors">'+
     '<div class="closing-title"><p class="story-kicker">Season title</p><h2 id="'+titleId+'">'+esc(s.title)+'</h2></div>'+
-    '<div class="closing-rank">'+emblem+'<span>Wrapped rank</span><strong>'+esc(s.rank)+'</strong></div></div>'+
+    '<div class="closing-rank">'+emblem+'<strong>'+esc(s.rank)+'</strong></div></div>'+
     '<div class="portrait-score">'+(s.hasRate?'<span class="portrait-rate">'+esc(s.rate)+'</span><b>win rate</b>':"")+
     '<span class="portrait-wld">'+esc(s.scoreLabel)+'</span></div>'+
     (s.hasRate?'<div class="score-breakdown"><div class="segments" aria-hidden="true">'+bands+'</div></div><p class="portrait-source">'+esc(s.sourceLabel)+'</p>':"")+
