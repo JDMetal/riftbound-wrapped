@@ -1618,12 +1618,14 @@ const badgeStyles={
   "local":{colors:["#206555","#204641"]},
   "rq-competitor":{compact:"RQ player",colors:["#315f76","#2a435f"]}
 };
+// Visible path bounds within the 18-unit icon artwork, before adding any label gap.
 const badgeIcons={
-  crown:"M1 4 L5.3 7.5 9 2 12.7 7.5 17 4 15 13 H3 Z M3 15 H15 V17 H3 Z",
-  podium:"M1 9 H5.5 V16 H1 Z M6.8 3 H11.2 V16 H6.8 Z M12.5 11 H17 V16 H12.5 Z",
-  mirror:"M6 2 11 9 6 16 1 9 Z M12 2 17 9 12 16 10.5 14 14 9 10.5 4 Z",
-  flame:"M10 1 Q11 6 14 8 Q15 6 15 5 Q20 13 13 16 Q15 12 10 9 Q10 12 7 14 Q6 15 7 17 Q0 15 3 9 Q4 7 6 6 Q5 9 7 9 Q11 6 10 1 Z",
-  compass:"M15.8 2.2 11.6 11.6 2.2 15.8 6.4 6.4 Z M7.2 7.2 4.8 13.2 10.8 10.8 Z"
+  crown:{bounds:[1,2,16,15],path:"M1 4 L5.3 7.5 9 2 12.7 7.5 17 4 15 13 H3 Z M3 15 H15 V17 H3 Z"},
+  podium:{bounds:[1,3,16,13],path:"M1 9 H5.5 V16 H1 Z M6.8 3 H11.2 V16 H6.8 Z M12.5 11 H17 V16 H12.5 Z"},
+  mirror:{bounds:[1,2,16,14],path:"M6 2 11 9 6 16 1 9 Z M12 2 17 9 12 16 10.5 14 14 9 10.5 4 Z"},
+  flame:{bounds:[2.1,1,14.983,16],path:"M10 1 Q11 6 14 8 Q15 6 15 5 Q20 13 13 16 Q15 12 10 9 Q10 12 7 14 Q6 15 7 17 Q0 15 3 9 Q4 7 6 6 Q5 9 7 9 Q11 6 10 1 Z"},
+  compass:{bounds:[2.2,2.2,13.6,13.6],path:"M15.8 2.2 11.6 11.6 2.2 15.8 6.4 6.4 Z M7.2 7.2 4.8 13.2 10.8 10.8 Z"},
+  sparkle:{bounds:[1,1,16,16],path:"M9 1 Q10 8 17 9 Q10 10 9 17 Q8 10 1 9 Q8 8 9 1 Z"}
 };
 function badgeStyle(tag) {
   let style=badgeStyles[tag.kind] || {colors:["#464853","#313845"]};
@@ -1809,19 +1811,34 @@ function drawSeasonCard(p,s,art,emblem,format) {
     ctx.beginPath(); ctx.roundRect(x,y,tw,tagH,tagH/2);
     ctx.fillStyle=gradient(x,y+tagH,x+tw,y,ramp); ctx.fill();
     ctx.lineWidth=style.shine?2.5:1.5; ctx.strokeStyle=style.shine?"#fff8ddcc":"#ffffff55"; ctx.stroke();
+    ctx.save();
+    ctx.textAlign="left";
+    ctx.textBaseline="alphabetic";
+    font(fittedSize(label,tw-2*inset-markSpace,tagFont,700),700);
+    const ink=ctx.measureText(label);
+    const textWidth=ink.actualBoundingBoxLeft+ink.actualBoundingBoxRight;
+    const icon=badgeIcons[style.icon], iconScale=tagFont*.79/18;
+    const markWidth=style.shine?tagFont*.82:icon?icon.bounds[2]*iconScale:0;
+    const markGap=markSpace?tagFont*.18:0;
+    const start=x+(tw-textWidth-markWidth-markGap)/2, middle=y+tagH/2;
     if (style.shine) {
+      const starX=start+markWidth*.45, starY=middle+markWidth*.05;
       ctx.fillStyle=style.ink;
-      sparkle(x+inset+tagFont*.34,y+tagH*.52,tagFont*.45);
-      ctx.fillStyle="#fff"; sparkle(x+inset+tagFont*.34,y+tagH*.52,tagFont*.29);
-      sparkle(x+inset+tagFont*.69,y+tagH*.31,tagFont*.18);
-    } else if (style.icon) {
+      sparkle(starX,starY,markWidth*.45);
+      ctx.fillStyle="#fff"; sparkle(starX,starY,markWidth*.29);
+      sparkle(start+markWidth*.82,middle-markWidth*.32,markWidth*.18);
+    } else if (icon) {
+      const [left,top,,height]=icon.bounds;
       ctx.save();
-      const size=tagFont*.79;
-      ctx.translate(x+inset,y+(tagH-size)/2); ctx.scale(size/18,size/18);
-      ctx.fillStyle=style.ink; ctx.fill(new Path2D(badgeIcons[style.icon]),"evenodd");
+      ctx.translate(start-left*iconScale,middle-(top+height/2)*iconScale);
+      ctx.scale(iconScale,iconScale);
+      ctx.fillStyle=style.ink; ctx.fill(new Path2D(icon.path),"evenodd");
       ctx.restore();
     }
-    text(label,x+inset+markSpace,y+(tagH-tagFont)/2,tw-2*inset-markSpace,tagFont,style.ink,700);
+    ctx.fillStyle=style.ink;
+    ctx.fillText(label,start+markWidth+markGap+ink.actualBoundingBoxLeft,
+      middle+(ink.actualBoundingBoxAscent-ink.actualBoundingBoxDescent)/2);
+    ctx.restore();
   }
   if (badges.length) {
     const shrink=Math.min(1,(span-gaps)/(rowWidth-gaps));
@@ -2140,8 +2157,13 @@ function metricChapter(c) {
 function seasonTagItem(t,index) {
   const style=badgeStyle(t);
   const variants=style.compact!==style.label?' data-full="'+esc(style.label)+'" data-compact="'+esc(style.compact)+'"'+(t.kind==="legend-main"?' data-main':''):"";
-  const path=badgeIcons[style.icon] || (style.shine?"M9 1 Q10 8 17 9 Q10 10 9 17 Q8 10 1 9 Q8 8 9 1 Z":"");
-  const icon=path?'<svg aria-hidden="true" viewBox="0 0 18 18"><path fill="currentColor" fill-rule="evenodd" d="'+path+'"/></svg>':"";
+  const mark=badgeIcons[style.shine?"sparkle":style.icon];
+  let icon="";
+  if (mark) {
+    const [left,top,width,height]=mark.bounds;
+    const viewBox=[left+(width-18)/2,top+(height-18)/2,18,18].join(" ");
+    icon='<svg aria-hidden="true" viewBox="'+viewBox+'"><path fill="currentColor" fill-rule="evenodd" d="'+mark.path+'"/></svg>';
+  }
   const colors=' style="--tag-fill:linear-gradient(110deg,'+style.colors.join(",")+');--tag-ink:'+style.ink+'"';
   const label=esc(t.label), content=icon+'<span class="fit-name"'+variants+'>'+esc(style.label)+'</span>';
   if (index===undefined) return '<li title="'+label+'" aria-label="'+label+'"'+colors+'>'+content+'</li>';
@@ -2196,6 +2218,29 @@ function closingPortrait(s){
     '<dl class="finish-lines"><div><dt>Best regional finish</dt><dd><b>'+esc(s.majorValue)+'</b>'+(s.majorLabel?'<span>'+esc(s.majorLabel)+'</span>':"")+'</dd></div></dl>'+
     (tags?'<ul class="season-tags" aria-label="Season tags">'+tags+'</ul>':"")+'</div>';
 }
+const tagMeasure=document.createElement("canvas").getContext("2d");
+const tagBaseline=document.createElement("span");
+tagBaseline.style.display="inline-block";
+function centerTagInk(label) {
+  const css=getComputedStyle(label), pill=label.parentElement;
+  const scale=pill.getBoundingClientRect().width/parseFloat(getComputedStyle(pill).width);
+  if (!scale) return;
+  const pixels=window.devicePixelRatio*scale;
+  tagMeasure.font=css.fontWeight+" "+parseFloat(css.fontSize)*pixels+"px "+css.fontFamily;
+  const ink=tagMeasure.measureText(label.textContent);
+  const icon=label.previousElementSibling;
+  // The flex row includes the blank side bearings of the letters and the SVG view box.
+  const left=icon?(1-icon.getBBox().width/icon.viewBox.baseVal.width)*parseFloat(getComputedStyle(icon).width)/2:-ink.actualBoundingBoxLeft/pixels;
+  const right=(ink.width-ink.actualBoundingBoxRight)/pixels;
+  // An empty inline block sits on the actual baseline, including when emoji use a fallback font.
+  label.append(tagBaseline);
+  const box=label.getBoundingClientRect();
+  const baseline=(tagBaseline.getBoundingClientRect().top-box.top-box.height/2)/scale;
+  tagBaseline.remove();
+  const inkMid=(ink.actualBoundingBoxAscent-ink.actualBoundingBoxDescent)/(2*pixels);
+  pill.style.setProperty("--tag-shift-x",(right-left)/2+"px");
+  label.style.setProperty("--tag-shift-y",inkMid-baseline+"px");
+}
 // Measure the actual glyphs, including fallback fonts and letter spacing, in their final layout.
 function fitNames(root) {
   if (!root) return;
@@ -2241,6 +2286,7 @@ function fitNames(root) {
     if (ink>width && ink>0) corrections.push([label,size*(width-.25)/ink]);
   }
   for (const [label,size] of corrections) label.style.fontSize=size+"px";
+  for (const label of tagLabels) if (label.getClientRects().length) centerTagInk(label);
 }
 const storyStage=$("stage");
 const sceneCache=new Map();
