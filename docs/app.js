@@ -2159,10 +2159,11 @@ function syncStoryPlayback() {
   button.title = mode;
   $("stage").setAttribute("aria-live", manualPause ? "polite" : "off");
   const visible=$("story-dialog").open && !document.hidden;
-  const running = !manualPause && !storyFinished && destination===null && !scrolling && !touching && storyInView && visible && !document.querySelector("dialog[open]:not(#story-dialog)");
+  const dragging = touching || (scrolling && destination===null);
+  const running = !manualPause && !storyFinished && !dragging && storyInView && visible && !document.querySelector("dialog[open]:not(#story-dialog)");
   if (chapterClock && chapterClock.playState!=="finished") {
-    if (running) chapterClock.play();
-    else chapterClock.pause();
+    if (running && chapterClock.playState==="paused") chapterClock.play();
+    if (!running && chapterClock.playState!=="paused") chapterClock.pause();
   }
 }
 
