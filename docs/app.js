@@ -986,8 +986,21 @@ function editorialSplits(rows) {
 }
 function editorialRun(rows) {
   const shown=rows.slice(0,8);
-  return '<div class="story-run">'+shown.map(m=>"<span>"+esc(m.result)+"<small>"+esc(roundName(m))+"</small></span>").join("")+
+  return '<div class="story-run">'+shown.map((m,i)=>'<span style="--win:'+i+'" title="'+esc(roundName(m))+'">'+esc(m.result)+"<small>R"+fmt(m.round)+"</small></span>").join("")+
     (rows.length>shown.length?"<span>+"+(rows.length-shown.length)+"</span>":"")+"</div>";
+}
+function meetingStrip(matches) {
+  const shown=matches.slice(-5);
+  const label=shown.length<matches.length?"Last 5 recorded meetings":"Recorded "+(shown.length===1?"meeting":"meetings");
+  return '<div class="meeting-strip"><p>'+label+' · your results</p><ol>'+shown.map(m=>
+    '<li data-outcome="'+esc(m.result)+'"><b>'+esc(outcomes[m.result])+'</b><small>'+esc(m.games?.some(g=>g>0)?matchScore(m):roundName(m))+'</small></li>'
+  ).join("")+'</ol></div>';
+}
+function fieldPosition(event) {
+  if (!event.place || !event.field || event.field<event.place || event.field<2) return "";
+  const position=(event.place-1)/(event.field-1);
+  return '<div class="field-position" role="img" aria-label="'+esc(finishText(event))+'"><div class="field-track"><i style="left:'+
+    (100*position)+'%"></i></div><div class="field-limits"><span>#1</span><span>#'+fmt(event.field)+'</span></div></div>';
 }
 function editorialCalendar(events) {
   const names=["J","F","M","A","M","J","J","A","S","O","N","D"];
@@ -995,9 +1008,9 @@ function editorialCalendar(events) {
   for(const e of events)bins[Number(e.date.slice(5,7))-1]++;
   const peak=Math.max(...bins,1);
   return '<div class="story-bars" aria-label="Monthly tournament counts">'+bins.map((n,i)=>{
-    const label=editorialMonth.format(Date.UTC(2020,i,1))+" · "+n+" events";
+    const label=editorialMonth.format(Date.UTC(2020,i,1))+" · "+pluralCount(n,"event");
     return '<div class="story-bar" aria-label="'+label+'" title="'+label+'"'+(n===peak?" data-peak":"")+
-      '><b>'+(n||"")+'</b><i style="height:'+Math.round(45*n/peak)+'px"></i><small>'+names[i]+"</small></div>";
+      ' style="--count:'+n/peak+'"><b>'+(n||"")+'</b><i></i><small>'+names[i]+"</small></div>";
   }).join("")+"</div>";
 }
 const pluralCount=(n,singular,plural=singular+"s")=>fmt(n)+" "+(n===1?singular:plural);
@@ -1078,7 +1091,7 @@ function matchupStory(p) {
   return {id:"matchup",kicker:"Across the table",title:winners.length>1?"Your most-beaten Legends tied":"The Legend you beat most",
     value:shortLegend(representative.label),unit:pluralCount(maxWins,"match win")+" in "+pluralCount(representative.length,"meeting")+
       (winners.length>1?" · shared lead":""),
-    context:rateLine,visual:editorialSplits(["Opponent Legend known in "+known.length+" / "+p.played.length+" matches"]),
+    context:rateLine+" Opponent Legend known in "+known.length+" / "+p.played.length+" matches.",visual:meetingStrip(representative.items),
     method:topMatchesMethod+" Group matches by the opposing full Legend name. Most beaten maximizes total match wins. Best match win rate maximizes W / (W + L + D) across Legends with two or more played matches. Equal totals or rates share the lead. For tied rates the larger sample is displayed first. Requires at least one match win with a named opposing Legend.",
     evidence:()=>detail()+editorialRoundRows(known)};
 }
@@ -1109,7 +1122,8 @@ function lossLeaderStory(p,opponent) {
     value:crowded?pluralCount(tied.length,opponent?"opponent":"Legend"):name,
     unit:crowded?"tied at "+pluralCount(leader.score,unit,unitPlural)+" lost to each":pluralCount(leader.score,unit,unitPlural)+" lost in "+pluralCount(leader.items.length,"meeting")+(tied.length>1?" · shared lead":""),
     context:(!crowded && tied.length>1?pluralCount(tied.length,opponent?"opponent":"Legend")+" shared the highest total. ":"")+coverage,
-    visual:"",method:topMatchesMethod+" Group by "+(opponent?"provider-scoped opponent identifier. Historic OpenRift alias keys identify the printed tournament name; identity across providers is unverified":"the full normalized name of the opposing Legend")+
+    visual:crowded?'<div class="tie-roster"><p>Shared lead</p><ul>'+tied.slice(0,3).map(g=>'<li class="fit-name">'+esc(opponent?g.label:shortLegend(g.label))+'</li>').join("")+
+      '</ul><small>+'+fmt(tied.length-3)+' more</small></div>':meetingStrip(leader.items),method:topMatchesMethod+" Group by "+(opponent?"provider-scoped opponent identifier. Historic OpenRift alias keys identify the printed tournament name; identity across providers is unverified":"the full normalized name of the opposing Legend")+
       ". Sum the opponent’s game wins from recorded nonempty scorelines, including games lost in matches the player won or drew. When no identified match has a game score, count lost matches and label the unit. Missing scorelines stay outside the sample. All groups tied at the largest positive total share the lead.",
     evidence:()=>table([label,"Meetings in sample",gameMode?"Individual games lost":"Matches lost"],rows.map(r=>[r.label,r.items.length,r.score]))+editorialRoundRows(sample)};
 }
@@ -1137,7 +1151,7 @@ function regionalStory(p) {
     (earlier.length?evidenceHeading("Earlier indexed RQ Top 64 finishes")+editorialEventRows(earlier,e=>finishText(e)):""):"";
   return {id:"regional",kicker:"Regional Championship",title:best.place?"Your championship finish":"You played at the championship",
     value:best.place?"#"+fmt(best.place):String(events.length),unit:best.place && best.field>=best.place?"of "+fmt(best.field)+" players":best.place?"published finish":events.length===1?"championship appearance":"championship appearances",
-    context:best.title+" · "+date(best.date)+".",visual:editorialSplits([wld,...(best.deck?.name?[shortLegend(best.deck.name)]:[])]),
+    context:best.title+" · "+date(best.date)+".",field:fieldPosition(best),visual:editorialSplits([wld,...(best.deck?.name?[shortLegend(best.deck.name)]:[])]),
     method:"Use documented participation in the Regional Championship category. If several championships are covered, display the lowest published final place, then the earliest date. Read field size and published W–L–D from that event. When the organizer record is missing, count the individual played rounds separately. Invitation routes are not inferred from participation.",
     evidence:()=>editorialEventRows(events,e=>[e.place?finishText(e):"Finish unreported",e.published?record(e.published)+" published W–L–D":"Published record unreported",e.deck?.name].filter(Boolean).join(" · "))+
       editorialRoundRows(p.played.filter(m=>events.includes(m.event)))+invitationEvidence};
@@ -1166,7 +1180,7 @@ function otherSeasonStories(p) {
     const major=p.honors.majorEvents.includes(best),ratio=validRatio(best);
     result.push({id:"finish",kicker:major?"The major circuit":"In the standings",title:major?"Your best major finish":ratio?"Your strongest field-relative finish":"Your best recorded placing",
       value:"#"+fmt(best.place),unit:ratio?"of "+fmt(best.field)+" players":"published place",context:best.title+" · "+date(best.date)+".",
-      visual:ratio?'<div class="story-position" role="img" aria-label="'+esc(finishText(best))+'"><i style="left:'+Math.min(98,100*(best.place-1)/Math.max(1,best.field-1))+'%"></i></div>':"",
+      field:ratio?fieldPosition(best):"",visual:"",
       method:major?"Choose the lowest known absolute final place in an individual Regional Qualifier or Regional Championship. Showdowns and Pre-Regional events are outside the eligible pool.":
         ratio?"Minimize published place divided by field size among individual tournaments with both values. Requires one final place within a known field.":"Choose the lowest published place among individual tournaments with final standings.",
       evidence:()=>editorialEventRows(major?p.honors.majorEvents:ranked,e=>e.place?finishText(e):"Final place unreported")});
@@ -1215,7 +1229,7 @@ function editorialStories(p) {
   }
   const h=p.honors, sc=h.scorecard;
   const final={id:"final",highlightId:(regional || selected.at(-1))?.id,kicker:"Your season card",title:h.title,value:h.rank,
-    unit:"Wrapped rank",context:p.name+" · "+p.year+" · "+pluralCount(total,"tournament"),visual:"",
+    unit:"",context:p.name+" · "+p.year+" · "+pluralCount(total,"tournament"),visual:"",
     method:scorecardMethod+" "+sc.source+" · "+record(sc)+" W–L–D across "+pluralCount(sc.sample,"match","matches")+" from "+pluralCount(sc.events,"tournament")+". "+legendMethod+
       " The personal title and Wrapped rank use the indexed season. "+h.titleReason+" "+h.rankReason+
       " Major finish is the lowest published final place at an eligible Regional Qualifier or Regional Championship. Tags use confirmed solo results. A main needs three appearances, at least 60% of known Legends and Legend coverage in at least half the eligible events."+artMethod,
@@ -1758,8 +1772,6 @@ function openingPortrait(c,s){
     '<div class="opening-total"><strong>'+esc(s.tournamentCount)+'</strong><span>'+esc(s.tournamentLabel)+'</span></div>'+
     '<p class="season-period">'+esc(s.period)+'</p></div>';
 }
-const storyArcs='<svg class="story-arcs" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+
-  [30,56,82,108,134,160].map(r=>'<ellipse cx="108" cy="-40" rx="'+r+'" ry="'+r+'" />').join("")+'</svg>';
 function metricChapter(c) {
   let art = null;
   if (c.id === "identity") art = backgroundForProfile(profile);
@@ -1770,15 +1782,17 @@ function metricChapter(c) {
       art = cardLibrary.backdrops[key]?.standard;
     }
   }
-  const carriesName = ["identity","matchup","tough-legend","nemesis","timeline"].includes(c.id);
+  const carriesName = ["identity","matchup","tough-legend","nemesis","timeline"].includes(c.id) && !/^\d+$/.test(c.value);
   const valueClass = carriesName ? " fit-name" : String(c.value).length > 9 ? " long-value" : "";
-  const plate = '<div class="chapter-result'+(art?' with-art':'')+'">'+
-    (art ? '<img alt="" src="'+esc(art.src)+'" style="object-position:50% '+(100*(art.focusY ?? .35))+'%">' : storyArcs)+
+  const chartFirst=["timeline","calendar","streak"].includes(c.id);
+  const visual=c.visual?'<div class="story-visual">'+c.visual+'</div>':"";
+  return '<header class="chapter-prompt"><p class="story-kicker">'+esc(c.kicker)+'</p><h2 id="chapter-title">'+esc(c.title)+'</h2></header>'+
+    '<div class="chapter-result'+(art?' with-art':'')+(chartFirst?' chart-first':'')+'">'+
+    (art?'<img alt="" src="'+esc(art.src)+'" style="object-position:50% '+(100*(art.focusY ?? .35))+'%">':"")+
+    (chartFirst?visual:"")+(c.id==="nemesis"?'<div class="duel-player"><b class="fit-name">'+esc(profile.name)+'</b><span>vs.</span></div>':"")+
     '<div class="result-text"><strong class="result-value'+valueClass+'">'+esc(c.value)+'</strong>'+
-    '<span>'+esc(c.unit)+'</span></div></div>';
-  return plate+'<div class="chapter-copy"><p class="story-kicker">'+esc(c.kicker)+'</p>'+
-    '<h2 id="chapter-title">'+esc(c.title)+'</h2><p class="story-context">'+esc(c.context)+'</p>'+
-    (c.visual?'<div class="story-visual">'+c.visual+'</div>':'')+'</div>';
+    '<span>'+esc(c.unit)+'</span></div>'+(c.field||"")+'</div>'+
+    '<div class="chapter-copy">'+(chartFirst?"":visual)+'<p class="story-context">'+esc(c.context)+'</p></div>';
 }
 function closingPortrait(s,titleId="chapter-title"){
   const bands=["W","L","D"].filter(r=>s.scorecard[r]>0).map(r=>'<i data-result="'+r+'" style="flex:'+s.scorecard[r]+'"></i>').join("");
@@ -1882,6 +1896,7 @@ function chapterScene(index) {
   const title=scene.querySelector("#chapter-title");
   title.removeAttribute("id");
   title.dataset.storyTitle="";
+  prepareReveals(scene,c.id);
   let words=0;
   const text=document.createTreeWalker(scene,NodeFilter.SHOW_TEXT);
   while (text.nextNode()) words+=text.currentNode.data.match(/\S+/g)?.length || 0;
@@ -1890,6 +1905,43 @@ function chapterScene(index) {
   scene.setAttribute("aria-hidden","true");
   sceneCache.set(index,scene);
   return scene;
+}
+// Set the timings once. The result is also the static, fully readable card in reduced motion.
+function prepareReveals(scene,id) {
+  scene.dataset.reveal="queued";
+  function cue(selector,delay,step=0,motion="rise") {
+    scene.querySelectorAll(selector).forEach((el,i)=>{
+      el.dataset.beat=motion;
+      el.style.setProperty("--cue",(delay+i*step)+"ms");
+    });
+  }
+  if (id==="opening") {
+    cue(".opening-total",340);
+    cue(".season-period",1060);
+    cue("figcaption > *",1410,140);
+  } else if (id==="final") {
+    cue(".closing-rank",490,0,"stamp");
+    cue(".portrait-score",1010);
+    cue(".score-breakdown",1300,0,"sweep");
+    cue(".portrait-source",1520);
+    cue(".finish-lines, .season-tags",1860,280);
+  } else {
+    const buildsToResult=["timeline","calendar","streak"].includes(id);
+    cue(".result-value",buildsToResult?1650:320,0,id==="finish" || id==="regional"?"stamp":"rise");
+    cue(".result-text > span",buildsToResult?1980:730);
+    cue(".story-leaders li",1020,210,"slide");
+    cue(".story-timeline li",230,300,"slide");
+    cue(".story-run > span",230,145,"stamp");
+    cue(".story-bar i",190,88,"grow");
+    cue(".story-bar b",300,88);
+    cue(".meeting-strip p",940);
+    cue(".meeting-strip li",1140,165,"slide");
+    cue(".field-track",930,0,"sweep");
+    cue(".field-limits",1090);
+    cue(".tie-roster p, .tie-roster li, .tie-roster small",930,180);
+    cue(".story-splits > span",1260,190);
+    cue(".story-context",2250);
+  }
 }
 function setRoute(from,to) {
   const lower=Math.min(from,to), upper=Math.max(from,to);
@@ -1919,6 +1971,7 @@ function prepareDeck() {
   function prepare() {
     if (generation!==prepGeneration || destination!==null || scrolling || touching || !$("story-dialog").open) return;
     for (const [i,scene] of sceneCache) {
+      if (i!==chapter && scene.dataset.reveal==="paused") scene.dataset.reveal="read";
       if (Math.abs(i-chapter)>1 && scene.hasAttribute("data-near")) {
         scene.removeAttribute("data-near");
         sceneSizeObserver.unobserve(scene);
@@ -1938,6 +1991,7 @@ function prepareDeck() {
 }
 function selectChapter(index) {
   if (activeScene) {
+    if (activeScene.dataset.reveal==="playing") activeScene.dataset.reveal="paused";
     activeScene.inert=true;
     activeScene.setAttribute("aria-hidden","true");
     activeScene.querySelector("[data-story-title]").removeAttribute("id");
@@ -2161,6 +2215,10 @@ function syncStoryPlayback() {
   const visible=$("story-dialog").open && !document.hidden;
   const dragging = touching || (scrolling && destination===null);
   const running = !manualPause && !storyFinished && !dragging && storyInView && visible && !document.querySelector("dialog[open]:not(#story-dialog)");
+  storyStage.toggleAttribute("data-manual",manualPause);
+  if (activeScene && activeScene.dataset.reveal!=="read") {
+    activeScene.dataset.reveal=motionPreference.matches?"read":running?"playing":"paused";
+  }
   if (chapterClock && chapterClock.playState!=="finished") {
     if (running && chapterClock.playState==="paused") chapterClock.play();
     if (!running && chapterClock.playState!=="paused") chapterClock.pause();
@@ -2173,6 +2231,9 @@ function startStoryScene(scene) {
     chapterClock.cancel();
   }
   storyFinished = false;
+  // Revisited chapters and manual navigation open directly on the complete composition.
+  const firstView=scene.dataset.reveal==="queued" || !scene.hasAttribute("data-reveal");
+  scene.dataset.reveal=manualPause || !firstView?"read":"paused";
   const fill = $("progress").children[chapter].firstElementChild;
   chapterClock = fill.animate([{transform:"scaleX(0)"},{transform:"scaleX(1)"}],
     {duration:Number(scene.dataset.duration),fill:"both",easing:"linear"});
@@ -2185,7 +2246,13 @@ function startStoryScene(scene) {
 }
 
 $("story-playback").onclick = () => {
-  if (storyFinished) { manualPause=false; showChapter(0); }
+  if (storyFinished) {
+    manualPause=false;
+    for (const scene of sceneCache.values()) scene.dataset.reveal="queued";
+    // Leave the finished card visible until the first card has slid over it.
+    activeScene.removeAttribute("data-reveal");
+    showChapter(0);
+  }
   else {
     manualPause = !manualPause;
     syncStoryPlayback();
