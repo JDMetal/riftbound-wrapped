@@ -380,7 +380,7 @@ function seasonTags(solo, majors, championships, topFinishes, mirrors) {
     add("explorer","Legend explorer","You brought "+champions.length+" different champions to the "+known.length+" solo tournaments that listed your Legend.",known);
   }
   const topEights=topFinishes.filter(e=>e.place<=8);
-  if(topEights.length>=2)add("top-eight","Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
+  if(topEights.length>=2)add("top-eight","Professional","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
   else if(topEights[0]?.place===2)add("regional-finalist","Regional runner-up","You finished second at a Regional Qualifier or Regional Championship.",topEights);
   else if(topEights[0]?.place>2)add("regional-top-eight","Regional Top 8","You finished third through eighth at a Regional Qualifier or Regional Championship.",topEights);
   const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));

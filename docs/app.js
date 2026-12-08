@@ -252,7 +252,7 @@ function seasonTags(solo, majors, championships, topFinishes, mirrors) {
     add("explorer","Legend explorer","You brought "+champions.length+" different champions to the "+known.length+" solo tournaments that listed your Legend.",known);
   }
   const topEights=topFinishes.filter(e=>e.place<=8);
-  if(topEights.length>=2)add("top-eight","Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
+  if(topEights.length>=2)add("top-eight","Professional","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
   else if(topEights[0]?.place===2)add("regional-finalist","Regional runner-up","You finished second at a Regional Qualifier or Regional Championship.",topEights);
   else if(topEights[0]?.place>2)add("regional-top-eight","Regional Top 8","You finished third through eighth at a Regional Qualifier or Regional Championship.",topEights);
   const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));
@@ -1627,7 +1627,7 @@ const badgeStyles={
   "win-streak":{colors:["#8c3628","#663226"],icon:"flame"},
   "on-tour":{colors:["#166470","#214868"],icon:"compass"},
   "explorer":{compact:"Explorer",colors:["#533968","#462f6e"]},
-  "top-eight":{compact:"Repeat Top 8",colors:["#884550","#592d37"]},
+  "top-eight":{colors:["#884550","#592d37"]},
   "rq-regular":{colors:["#875329","#5c3926"]},
   "local":{colors:["#206555","#204641"]},
   "rq-competitor":{compact:"RQ player",colors:["#315f76","#2a435f"]}
