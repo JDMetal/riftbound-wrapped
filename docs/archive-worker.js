@@ -339,48 +339,48 @@ function seasonTitle(p, majors, topFinishes, championships) {
   const main=p.legends[0], known=p.legends.reduce((n,g)=>n+g.length,0);
   const local=p.events.filter(e=>e.store && !majorKind(e));
   const topEight=topFinishes.filter(e=>e.place<=8);
-  if(topEight.length>=2) return ["The Crownseeker",topEight.length+" Top 8 finishes across distinct Regional Qualifiers and Championships."];
-  if(championships.length) return ["The Rift Envoy","A result on the main stage of "+championships[0].title+"."];
-  if(main && known>=3 && main.length>=known*.7) return ["The Oathbound",shortLegend(main.label)+" appeared at "+main.length+" of "+known+" tournaments with a known Legend."];
-  if(p.legends.length>=4 && p.switches>=2) return ["The Shifting Blade",p.legends.length+" different Legends and "+p.switches+" changes between adjacent, differently dated tournaments with known Legends."];
+  if(topEight.length>=2) return ["The Crownseeker","You made the Top 8 at "+topEight.length+" separate Regional Qualifiers or Championships."];
+  if(championships.length) return ["The Rift Envoy","You played in the main event at "+championships[0].title+"."];
+  if(main && known>=3 && main.length>=known*.7) return ["The Oathbound","You chose "+shortLegend(main.label)+" at "+main.length+" of the "+known+" tournaments that listed your Legend."];
+  if(p.legends.length>=4 && p.switches>=2) return ["The Shifting Blade","You played "+p.legends.length+" different Legends and switched "+p.switches+" times between consecutive tournaments. We count a switch when both tournaments list your Legend and began on different dates."];
   const jointLeaders=main ? p.legends.filter(g=>g.length===main.length).length : 0;
-  if(known>=6 && jointLeaders>=3) return ["The Many-Faced Sentinel",jointLeaders+" Legends shared the lead with "+main.length+" appearances apiece across "+known+" known event Legends."];
-  if(p.streak.length>=5) return ["The Unbroken Spear",p.streak.length+" straight match wins at "+p.streak[0].event.title+"."];
-  if(topFinishes.length) return ["The Crestbearer","A Top 64 finish at "+topFinishes[0].title+"."];
-  if(majors.length>=3) return ["The Horizon Walker",majors.length+" appearances in Regional Qualifiers and Championships."];
-  if(p.stores[0]?.length>=3 && p.stores[0].length>=p.events.length*.6) return ["The Hall Warden",p.stores[0].length+" of "+p.events.length+" tournaments at "+p.stores[0].label+"."];
+  if(known>=6 && jointLeaders>=3) return ["The Many-Faced Sentinel","You played "+jointLeaders+" Legends equally often. Each was your pick at "+main.length+" of the "+known+" tournaments that listed your Legend."];
+  if(p.streak.length>=5) return ["The Unbroken Spear","You won "+p.streak.length+" matches in a row at "+p.streak[0].event.title+"."];
+  if(topFinishes.length) return ["The Crestbearer","You made the Top 64 at "+topFinishes[0].title+"."];
+  if(majors.length>=3) return ["The Horizon Walker","You played in "+majors.length+" Regional Qualifiers or Championships."];
+  if(p.stores[0]?.length>=3 && p.stores[0].length>=p.events.length*.6) return ["The Hall Warden","You played "+p.stores[0].length+" of your "+p.events.length+" tournaments at "+p.stores[0].label+"."];
   const localWin=local.find(e=>e.place===1 && !isTeamEvent(e));
-  if(localWin) return ["The Ember Crown","A first-place finish at "+localWin.title+"."];
-  if(p.stores.length>=3) return ["The Wandering Blade",p.stores.length+" different tournament venues in the season record."];
-  if(p.streak.length>=3) return ["The Emberblade",p.streak.length+" consecutive match wins at "+p.streak[0].event.title+"."];
-  if(p.events.length>=3) return ["The Wayfarer",p.events.length+" tournament appearances in the selected season."];
-  return ["The First Spark",p.events.length+" recorded tournament "+(p.events.length===1?"appearance.":"appearances.")];
+  if(localWin) return ["The Ember Crown","You took first place at "+localWin.title+"."];
+  if(p.stores.length>=3) return ["The Wandering Blade","You played at "+p.stores.length+" different venues this season."];
+  if(p.streak.length>=3) return ["The Emberblade","You won "+p.streak.length+" matches in a row at "+p.streak[0].event.title+"."];
+  if(p.events.length>=3) return ["The Wayfarer","You played in "+p.events.length+" tournaments this season."];
+  return ["The First Spark","Your season includes "+p.events.length+" "+(p.events.length===1?"tournament.":"tournaments.")];
 }
 
 function seasonTags(solo, majors, championships, topFinishes) {
   const tags=[];
   const add=(label,reason,events)=>tags.push({label,reason,events});
   if(championships.length){
-    add("Regional Championship competitor","A result confirms participation in a main-event Regional Championship.",championships);
+    add("Regional Championship competitor","You played in a Regional Championship main event.",championships);
   }
   const known=solo.filter(e=>asText(e.deck?.name));
   const champions=groups(known,e=>cleanLegend(shortLegend(e.deck.name)).replace(/[‘’]/g,"'"),
     (_,events)=>shortLegend(events[0].deck.name));
   const lead=champions[0];
   if(lead && lead.length>=3 && lead.length/known.length>=.60 && known.length/solo.length>=.50){
-    add(lead.label+" main",lead.label+" appeared at "+lead.length+" of "+known.length+
-      " solo tournaments with a known Legend. Legend coverage: "+known.length+" of "+solo.length+" solo results.",known);
+    add(lead.label+" main","You brought "+lead.label+" to "+lead.length+" of the "+known.length+
+      " solo tournaments that listed your Legend. You had results from "+solo.length+" solo tournaments in total.",known);
   }else if(champions.length>=3 && known.length>=4){
-    add("Legend explorer",champions.length+" different champions appeared across "+known.length+" known solo event Legends.",known);
+    add("Legend explorer","You brought "+champions.length+" different champions to the "+known.length+" solo tournaments that listed your Legend.",known);
   }
   const topEights=topFinishes.filter(e=>e.place<=8);
-  if(topEights.length>=2)add("Repeat major Top 8",topEights.length+" Top 8 finishes in separate RQs or RCs.",topEights);
+  if(topEights.length>=2)add("Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
   const qualifiers=majors.filter(e=>majorKind(e)==="RQ");
-  if(qualifiers.length>=3)add("RQ regular","Recorded results at "+qualifiers.length+" main-event Regional Qualifiers.",qualifiers);
+  if(qualifiers.length>=3)add("RQ regular","You played in "+qualifiers.length+" Regional Qualifier main events.",qualifiers);
   const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));
-  if(locals.length>=3)add("Local regular","Recorded results at "+locals.length+" Nexus Nights, Summoner Skirmishes or other events classified as Local Event.",locals);
+  if(locals.length>=3)add("Local regular","You played in "+locals.length+" local tournaments, counting Nexus Nights, Summoner Skirmishes and events listed as local.",locals);
   if(qualifiers.length && qualifiers.length<3 && !championships.length){
-    add("RQ competitor","A result confirms participation in a main-event Regional Qualifier.",qualifiers);
+    add("RQ competitor","You played in a Regional Qualifier main event.",qualifiers);
   }
   return tags.slice(0,3);
 }
@@ -410,10 +410,10 @@ function seasonHonors(p) {
     ["Gold",30,0,0],["Silver",18,0,0],["Bronze",0,0,0]];
   const rank=solo.length?ranks.find(([,minimum,n,place])=>score>=minimum && tops.filter(e=>e.place<=place).length>=n)[0]:"Unranked";
   const [title,titleReason]=seasonTitle(p,majorEvents,tops,championships);
-  const rankReason=rank==="Unranked"?"A solo tournament result is needed for a Wrapped rank.":
-    score+"/100 Wrapped points. Match results "+winPoints.toFixed(1)+"/34, solo appearances "+activityPoints.toFixed(1)+
-    "/12, win streak "+streakPoints+"/6, best three RC/RQ finishes "+majorPoints.toFixed(1)+
-    "/48. Master requires one Top 64, Grandmaster two Top 32s and Challenger two Top 8s at distinct RCs or RQs.";
+  const rankReason=rank==="Unranked"?"Your rank unlocks with a solo tournament result.":
+    "You earned "+rank+" with "+score+" of 100 Wrapped points. Your match results earned "+winPoints.toFixed(1)+"/34, solo tournament appearances "+activityPoints.toFixed(1)+
+    "/12, longest winning streak "+streakPoints+"/6 and best three regional finishes "+majorPoints.toFixed(1)+
+    "/48. The highest ranks also require finishes at separate Regional Qualifiers or Championships. Master needs one Top 64, Grandmaster two Top 32s, and Challenger two Top 8s.";
   return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops),bestMajor:finishes[0]||null,majorEvents,championships,
     streak:p.streak,scorecard,rqTop64:tops.filter(e=>majorKind(e)==="RQ")};
 }

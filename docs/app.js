@@ -211,48 +211,48 @@ function seasonTitle(p, majors, topFinishes, championships) {
   const main=p.legends[0], known=p.legends.reduce((n,g)=>n+g.length,0);
   const local=p.events.filter(e=>e.store && !majorKind(e));
   const topEight=topFinishes.filter(e=>e.place<=8);
-  if(topEight.length>=2) return ["The Crownseeker",topEight.length+" Top 8 finishes across distinct Regional Qualifiers and Championships."];
-  if(championships.length) return ["The Rift Envoy","A result on the main stage of "+championships[0].title+"."];
-  if(main && known>=3 && main.length>=known*.7) return ["The Oathbound",shortLegend(main.label)+" appeared at "+main.length+" of "+known+" tournaments with a known Legend."];
-  if(p.legends.length>=4 && p.switches>=2) return ["The Shifting Blade",p.legends.length+" different Legends and "+p.switches+" changes between adjacent, differently dated tournaments with known Legends."];
+  if(topEight.length>=2) return ["The Crownseeker","You made the Top 8 at "+topEight.length+" separate Regional Qualifiers or Championships."];
+  if(championships.length) return ["The Rift Envoy","You played in the main event at "+championships[0].title+"."];
+  if(main && known>=3 && main.length>=known*.7) return ["The Oathbound","You chose "+shortLegend(main.label)+" at "+main.length+" of the "+known+" tournaments that listed your Legend."];
+  if(p.legends.length>=4 && p.switches>=2) return ["The Shifting Blade","You played "+p.legends.length+" different Legends and switched "+p.switches+" times between consecutive tournaments. We count a switch when both tournaments list your Legend and began on different dates."];
   const jointLeaders=main ? p.legends.filter(g=>g.length===main.length).length : 0;
-  if(known>=6 && jointLeaders>=3) return ["The Many-Faced Sentinel",jointLeaders+" Legends shared the lead with "+main.length+" appearances apiece across "+known+" known event Legends."];
-  if(p.streak.length>=5) return ["The Unbroken Spear",p.streak.length+" straight match wins at "+p.streak[0].event.title+"."];
-  if(topFinishes.length) return ["The Crestbearer","A Top 64 finish at "+topFinishes[0].title+"."];
-  if(majors.length>=3) return ["The Horizon Walker",majors.length+" appearances in Regional Qualifiers and Championships."];
-  if(p.stores[0]?.length>=3 && p.stores[0].length>=p.events.length*.6) return ["The Hall Warden",p.stores[0].length+" of "+p.events.length+" tournaments at "+p.stores[0].label+"."];
+  if(known>=6 && jointLeaders>=3) return ["The Many-Faced Sentinel","You played "+jointLeaders+" Legends equally often. Each was your pick at "+main.length+" of the "+known+" tournaments that listed your Legend."];
+  if(p.streak.length>=5) return ["The Unbroken Spear","You won "+p.streak.length+" matches in a row at "+p.streak[0].event.title+"."];
+  if(topFinishes.length) return ["The Crestbearer","You made the Top 64 at "+topFinishes[0].title+"."];
+  if(majors.length>=3) return ["The Horizon Walker","You played in "+majors.length+" Regional Qualifiers or Championships."];
+  if(p.stores[0]?.length>=3 && p.stores[0].length>=p.events.length*.6) return ["The Hall Warden","You played "+p.stores[0].length+" of your "+p.events.length+" tournaments at "+p.stores[0].label+"."];
   const localWin=local.find(e=>e.place===1 && !isTeamEvent(e));
-  if(localWin) return ["The Ember Crown","A first-place finish at "+localWin.title+"."];
-  if(p.stores.length>=3) return ["The Wandering Blade",p.stores.length+" different tournament venues in the season record."];
-  if(p.streak.length>=3) return ["The Emberblade",p.streak.length+" consecutive match wins at "+p.streak[0].event.title+"."];
-  if(p.events.length>=3) return ["The Wayfarer",p.events.length+" tournament appearances in the selected season."];
-  return ["The First Spark",p.events.length+" recorded tournament "+(p.events.length===1?"appearance.":"appearances.")];
+  if(localWin) return ["The Ember Crown","You took first place at "+localWin.title+"."];
+  if(p.stores.length>=3) return ["The Wandering Blade","You played at "+p.stores.length+" different venues this season."];
+  if(p.streak.length>=3) return ["The Emberblade","You won "+p.streak.length+" matches in a row at "+p.streak[0].event.title+"."];
+  if(p.events.length>=3) return ["The Wayfarer","You played in "+p.events.length+" tournaments this season."];
+  return ["The First Spark","Your season includes "+p.events.length+" "+(p.events.length===1?"tournament.":"tournaments.")];
 }
 
 function seasonTags(solo, majors, championships, topFinishes) {
   const tags=[];
   const add=(label,reason,events)=>tags.push({label,reason,events});
   if(championships.length){
-    add("Regional Championship competitor","A result confirms participation in a main-event Regional Championship.",championships);
+    add("Regional Championship competitor","You played in a Regional Championship main event.",championships);
   }
   const known=solo.filter(e=>asText(e.deck?.name));
   const champions=groups(known,e=>cleanLegend(shortLegend(e.deck.name)).replace(/[‘’]/g,"'"),
     (_,events)=>shortLegend(events[0].deck.name));
   const lead=champions[0];
   if(lead && lead.length>=3 && lead.length/known.length>=.60 && known.length/solo.length>=.50){
-    add(lead.label+" main",lead.label+" appeared at "+lead.length+" of "+known.length+
-      " solo tournaments with a known Legend. Legend coverage: "+known.length+" of "+solo.length+" solo results.",known);
+    add(lead.label+" main","You brought "+lead.label+" to "+lead.length+" of the "+known.length+
+      " solo tournaments that listed your Legend. You had results from "+solo.length+" solo tournaments in total.",known);
   }else if(champions.length>=3 && known.length>=4){
-    add("Legend explorer",champions.length+" different champions appeared across "+known.length+" known solo event Legends.",known);
+    add("Legend explorer","You brought "+champions.length+" different champions to the "+known.length+" solo tournaments that listed your Legend.",known);
   }
   const topEights=topFinishes.filter(e=>e.place<=8);
-  if(topEights.length>=2)add("Repeat major Top 8",topEights.length+" Top 8 finishes in separate RQs or RCs.",topEights);
+  if(topEights.length>=2)add("Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
   const qualifiers=majors.filter(e=>majorKind(e)==="RQ");
-  if(qualifiers.length>=3)add("RQ regular","Recorded results at "+qualifiers.length+" main-event Regional Qualifiers.",qualifiers);
+  if(qualifiers.length>=3)add("RQ regular","You played in "+qualifiers.length+" Regional Qualifier main events.",qualifiers);
   const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));
-  if(locals.length>=3)add("Local regular","Recorded results at "+locals.length+" Nexus Nights, Summoner Skirmishes or other events classified as Local Event.",locals);
+  if(locals.length>=3)add("Local regular","You played in "+locals.length+" local tournaments, counting Nexus Nights, Summoner Skirmishes and events listed as local.",locals);
   if(qualifiers.length && qualifiers.length<3 && !championships.length){
-    add("RQ competitor","A result confirms participation in a main-event Regional Qualifier.",qualifiers);
+    add("RQ competitor","You played in a Regional Qualifier main event.",qualifiers);
   }
   return tags.slice(0,3);
 }
@@ -282,10 +282,10 @@ function seasonHonors(p) {
     ["Gold",30,0,0],["Silver",18,0,0],["Bronze",0,0,0]];
   const rank=solo.length?ranks.find(([,minimum,n,place])=>score>=minimum && tops.filter(e=>e.place<=place).length>=n)[0]:"Unranked";
   const [title,titleReason]=seasonTitle(p,majorEvents,tops,championships);
-  const rankReason=rank==="Unranked"?"A solo tournament result is needed for a Wrapped rank.":
-    score+"/100 Wrapped points. Match results "+winPoints.toFixed(1)+"/34, solo appearances "+activityPoints.toFixed(1)+
-    "/12, win streak "+streakPoints+"/6, best three RC/RQ finishes "+majorPoints.toFixed(1)+
-    "/48. Master requires one Top 64, Grandmaster two Top 32s and Challenger two Top 8s at distinct RCs or RQs.";
+  const rankReason=rank==="Unranked"?"Your rank unlocks with a solo tournament result.":
+    "You earned "+rank+" with "+score+" of 100 Wrapped points. Your match results earned "+winPoints.toFixed(1)+"/34, solo tournament appearances "+activityPoints.toFixed(1)+
+    "/12, longest winning streak "+streakPoints+"/6 and best three regional finishes "+majorPoints.toFixed(1)+
+    "/48. The highest ranks also require finishes at separate Regional Qualifiers or Championships. Master needs one Top 64, Grandmaster two Top 32s, and Challenger two Top 8s.";
   return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops),bestMajor:finishes[0]||null,majorEvents,championships,
     streak:p.streak,scorecard,rqTop64:tops.filter(e=>majorKind(e)==="RQ")};
 }
@@ -364,7 +364,7 @@ function monthlyCounts(p) {
 
 function seasonCalendar(p) {
   const bins = monthlyCounts(p), max = Math.max(...bins,1);
-  return '<figure class="calendar-plot"><figcaption>Events by month</figcaption><div class="months">'+bins.map((n,i)=>{
+  return '<figure class="calendar-plot"><figcaption>Tournaments by month</figcaption><div class="months">'+bins.map((n,i)=>{
     const label = calendarMonth.format(Date.UTC(2020,i,1));
     return '<div class="month"><span>'+n+'</span><div class="month-track"><i style="height:'+Math.round(100*n/max)+'%"></i></div><b>'+label+'</b></div>';
   }).join("")+'</div></figure>';
@@ -373,9 +373,9 @@ function seasonCalendar(p) {
 function resultStrip(items) {
   const counts=count(items), n=items.filter(isPlayed).length;
   if (!n) return "";
-  return '<figure class="result-strip"><figcaption>Verified match results</figcaption><div class="segments" aria-hidden="true">'+
+  return '<figure class="result-strip"><figcaption>Your match results</figcaption><div class="segments" aria-hidden="true">'+
     ["W","L","D"].filter(key=>counts[key]).map(key=>'<i data-result="'+key+'" style="flex:'+counts[key]+'"></i>').join("")+
-    '</div><div class="key">'+["W","L","D"].map(key=>'<span><i data-result="'+key+'"></i>'+counts[key]+' '+({W:"wins",L:"losses",D:"draws"})[key]+'</span>').join("")+'</div></figure>';
+    '</div><div class="key">'+["W","L","D"].map(key=>'<span><i data-result="'+key+'"></i>'+pluralCount(counts[key],{W:"win",L:"loss",D:"draw"}[key],{W:"wins",L:"losses",D:"draws"}[key])+'</span>').join("")+'</div></figure>';
 }
 
 function swissPositions(event,phase) {
@@ -399,16 +399,17 @@ function matchupChart(p) {
 
 function seasonExtras(p,add) {
   const deciding=p.scores.filter(m=>!(m.games[2]>0)&&((m.games[0]===2&&m.games[1]===1&&m.result==="W")||(m.games[0]===1&&m.games[1]===2&&m.result==="L")));
-  if(deciding.length) add("distance","Close scorelines","When it finished 2–1",count(deciding).W+" / "+deciding.length,"2–1 scorelines won",
-    "Matches with a recorded 2–1 or 1–2 score.",[[deciding.length,"deciding matches"],[p.scores.length,"matches with a known score"]],
+  if(deciding.length) add("distance","Three-game matches","When it came down to game three",outOf(count(deciding).W,deciding.length),"won in three games",
+    "You won "+pluralCount(count(deciding).W,"match","matches")+" 2–1 and lost "+fmt(count(deciding).L)+" by the same score.",[[deciding.length,noun(deciding.length,"three-game match","three-game matches")],[p.scores.length,noun(p.scores.length,"match","matches")+" with a score"]],
     resultStrip(deciding),"green");
 
   const ranked=p.events.filter(e=>positive(e.field)&&positive(e.place)&&e.place<=e.field);
   if(ranked.length){
     const crowd=[...ranked].sort((a,b)=>b.field-a.field||a.place-b.place)[0];
-    add("field-size","Biggest stage","The biggest field you entered",fmt(crowd.field),"players in the published field",crowd.title+".",
-      [["#"+fmt(crowd.place),"your finish"],[pct(crowd.place/crowd.field),"top share of the field"]],
-      table(["Event","Field","Finish"],[...ranked].sort((a,b)=>b.field-a.field).slice(0,5).map(e=>[e.title,e.field,"#"+fmt(e.place)])),"blue");
+    add("field-size","Largest field","Your biggest tournament",fmt(crowd.field),noun(crowd.field,"player")+" in the field",
+      "You finished #"+fmt(crowd.place)+" out of "+fmt(crowd.field)+" at "+crowd.title+". This compares tournaments that list both your place and the field size.",
+      [["#"+fmt(crowd.place),"your finish"],["Top "+pct(crowd.place/crowd.field),"of the field"]],
+      table(["Tournament","Field size","Finish"],[...ranked].sort((a,b)=>b.field-a.field).slice(0,5).map(e=>[e.title,e.field,"#"+fmt(e.place)])),"blue");
   }
 
   const climbs=[];
@@ -425,22 +426,24 @@ function seasonExtras(p,add) {
   if(climbs.length){
     climbs.sort((a,b)=>b.delta-a.delta);
     const c=climbs[0];
-    add("climb","Swiss climb","Your biggest Swiss climb","+"+fmt(c.delta),"places gained in one round",c.event.title+".",
+    add("climb","Swiss standings","Your biggest climb in Swiss","+"+fmt(c.delta),noun(c.delta,"place")+" gained in one round","You climbed from #"+fmt(c.from.rank)+" to #"+fmt(c.to.rank)+" at "+c.event.title+".",
       [["#"+fmt(c.from.rank),"after round "+c.from.round],["#"+fmt(c.to.rank),"after round "+c.to.round]],
-      swissPositions(c.event,c.to.phase)+table(["Event","Round","From","To"],climbs.slice(0,5).map(x=>[x.event.title,x.to.round,"#"+fmt(x.from.rank),"#"+fmt(x.to.rank)])),"pink");
+      swissPositions(c.event,c.to.phase)+table(["Tournament","Round","From","To"],climbs.slice(0,5).map(x=>[x.event.title,x.to.round,"#"+fmt(x.from.rank),"#"+fmt(x.to.rank)])),"pink");
   }
 
   const quarters=groups(p.events,e=>Math.ceil(Number(e.date.slice(5,7))/3)).sort((a,b)=>a.value-b.value);
   if(quarters.length>1){
     const active=[...quarters].sort((a,b)=>b.length-a.length||a.value-b.value)[0];
-    add("quarters","Quarter splits","Your season in four splits",active.length,"events in Q"+active.value,
-      "Tournament volume and published records by calendar quarter.",[],
-      table(["Quarter","Events","W-L-D","Results published"],quarters.map(q=>{const s=sumPublished(q.items);return ["Q"+q.value,q.length,s.events?record(s):null,s.events+" / "+q.length];})),"lilac");
+    const periods=["Jan–Mar","Apr–Jun","Jul–Sep","Oct–Dec"];
+    const busiest=quarters.filter(q=>q.length===active.length).map(q=>periods[q.value-1]);
+    add("quarters","Season by quarter","Your busiest stretch of the year",active.length,noun(active.length,"tournament")+" in "+periods[active.value-1],
+      busiest.length===1?"You played most often in "+busiest[0]+".":englishList.format(busiest)+" tied with "+pluralCount(active.length,"tournament")+" each.",[],
+      table(["Months","Tournaments","Published W–L–D","With a record"],quarters.map(q=>{const s=sumPublished(q.items);return [periods[q.value-1],q.length,s.events?record(s):null,outOf(s.events,q.length)];})),"lilac");
   }
   const decks=p.events.filter(e=>e.deck);
-  add("coverage","Coverage","What the archive can see",p.roundCoverage+" / "+p.events.length,"events with played-round detail",
-    "The source coverage behind this season.",[[decks.length,"events with a named Legend"],[p.published.events,"published records"]],
-    note("An event with only standings still contributes to the season record. Missing Legends, scores and tables are left unknown."),"blue");
+  add("coverage","Available results","What’s in your season results",outOf(p.roundCoverage,p.events.length),noun(p.events.length,"tournament")+" with round results",
+    "Some organizers publish every round. Others share only the final standings.",[[decks.length,noun(decks.length,"tournament")+" with a Legend listed"],[p.published.events,noun(p.published.events,"tournament")+" with a published record"]],
+    note("A tournament can count toward your season even when its round results, deck choices or table numbers are missing."),"blue");
 }
 
 function backgroundForProfile(p) {
@@ -972,7 +975,7 @@ function editorialEventRows(events, detail = () => "") {
     const qualifier=[e.date,e.source || "Tournament file",e.format].filter(Boolean).join(" · ");
     return "<li>"+link(e.title,e.url)+"<small>"+esc(qualifier)+"</small>"+esc(detail(e))+
       (e.premierUrl && e.premierUrl!==e.roundUrl?" · "+link("Tournament results",e.premierUrl):"")+
-      (e.roundUrl?" · "+link("Round log",e.roundUrl):e.roundSource?" · "+esc(e.roundSource):"")+"</li>";
+      (e.roundUrl?" · "+link("Round results",e.roundUrl):e.roundSource?" · "+esc(e.roundSource):"")+"</li>";
   }).join("")+"</ul>";
 }
 function editorialRoundRows(matches) {
@@ -989,10 +992,10 @@ function editorialRun(rows) {
   return '<div class="story-run">'+shown.map((m,i)=>'<span style="--win:'+i+'" title="'+esc(roundName(m))+'">'+esc(m.result)+"<small>R"+fmt(m.round)+"</small></span>").join("")+
     (rows.length>shown.length?"<span>+"+(rows.length-shown.length)+"</span>":"")+"</div>";
 }
-function meetingStrip(matches) {
+function meetingStrip(matches,scoredOnly=false) {
   const shown=matches.slice(-5);
-  const label=shown.length<matches.length?"Last 5 recorded meetings":"Recorded "+(shown.length===1?"meeting":"meetings");
-  return '<div class="meeting-strip"><p>'+label+' · your results</p><ol>'+shown.map(m=>
+  const label=(shown.length<matches.length?"Your last 5 matches":shown.length===1?"Your match":"Your matches")+(scoredOnly?" with game scores":"");
+  return '<div class="meeting-strip"><p>'+label+'</p><ol>'+shown.map(m=>
     '<li data-outcome="'+esc(m.result)+'"><b>'+esc(outcomes[m.result])+'</b><small>'+esc(m.games?.some(g=>g>0)?matchScore(m):roundName(m))+'</small></li>'
   ).join("")+'</ol></div>';
 }
@@ -1013,15 +1016,19 @@ function editorialCalendar(events) {
       ' style="--count:'+n/peak+'"><b>'+(n||"")+'</b><i></i><small>'+names[i]+"</small></div>";
   }).join("")+"</div>";
 }
-const pluralCount=(n,singular,plural=singular+"s")=>fmt(n)+" "+(n===1?singular:plural);
 const rankRows=(list,render)=>'<ol class="story-leaders">'+list.map((row,i)=>{
   const rank=list.findIndex(r=>r.score===row.score)+1;
   return '<li><span class="place">#'+rank+'</span><b>'+esc(render(row))+'</b><small>'+esc(row.score)+'</small></li>';
 }).join("")+"</ol>";
 const evidenceHeading=(label)=>"<h3>"+esc(label)+"</h3>";
-const topMatchesMethod="Only individual played matches count. Byes, intentional draws and team results are excluded.";
-const legendMethod="Count one recorded Legend per tournament, grouped by the full normalized Legend name. The denominator is all tournament entries with a recorded Legend. Equal counts share a rank; tied names are listed alphabetically.";
-const knownDeckEvidence=(events)=>editorialEventRows(events,e=>e.deck?.name || "Legend unreported");
+const topMatchesMethod="We count individual matches you played. Byes, intentional draws and team results don’t count.";
+const legendMethod="Each tournament that lists your Legend counts once. We use the full Legend name and list tied Legends alphabetically.";
+const knownDeckEvidence=(events)=>editorialEventRows(events,e=>e.deck?.name || "No Legend listed");
+function legendCoverage(known,total) {
+  if (!known) return "Your tournament results don’t list a Legend.";
+  if (known===total) return total===1?"Your tournament result lists your Legend.":"All "+fmt(total)+" tournaments list your Legend.";
+  return "Your Legend appears in "+outOf(known,total)+" tournament results.";
+}
 const finishText=e=>"#"+fmt(e.place)+(e.field && e.place<=e.field?" of "+fmt(e.field):"");
 
 function mostPlayedStory(p,known) {
@@ -1029,11 +1036,11 @@ function mostPlayedStory(p,known) {
   const lead=p.legends[0],ties=p.legends.filter(g=>g.length===lead.length);
   const five=p.legends.slice(0,5).map(g=>({...g,score:g.length}));
   const extra=p.legends.slice(5).filter(g=>g.length===five.at(-1).score).length;
-  return {id:"identity",kicker:"Your Legend pool",title:ties.length>1?"Your most-played Legends tied":"Your most-played Legend",
-    value:shortLegend(lead.label),unit:lead.length+" of "+known.length+" known decks",
-    context:(ties.length>1?"Shared the lead with "+pluralCount(ties.length-1,"other Legend")+". ":"")+
-      "A Legend was reported at "+known.length+" of "+p.events.length+" tournaments."+(extra?" "+pluralCount(extra,"more Legend")+" tied at the cutoff.":""),
-    visual:rankRows(five,g=>shortLegend(g.label)),method:legendMethod+" Show up to five entries. Requires one known Legend.",
+  return {id:"identity",kicker:"Your Legend pool",title:ties.length>1?"A tie for your most-played Legend":"Your most-played Legend",
+    value:shortLegend(lead.label),unit:"your pick at "+pluralCount(lead.length,"tournament"),
+    context:(ties.length>1?"Tied with "+(ties.length<=3?englishList.format(ties.slice(1).map(g=>shortLegend(g.label))):pluralCount(ties.length-1,"other Legend"))+". ":"")+
+      legendCoverage(known.length,p.events.length)+(extra?" "+pluralCount(extra,"more Legend")+" tied for the last spot shown.":""),
+    visual:rankRows(five,g=>shortLegend(g.label)),method:legendMethod+" The card shows up to five Legends.",
     evidence:()=>rankRows(p.legends.map(g=>({...g,score:g.length})),g=>g.label)+knownDeckEvidence(p.events)};
 }
 
@@ -1065,11 +1072,10 @@ function legendTimeline(p,known) {
   const chronology=rows=>'<ol class="story-timeline">'+rows.map(r=>'<li><time>'+esc(date(r.start)+(r.start!==r.end?" – "+date(r.end):""))+
     '</time><b>'+esc(r.name)+'</b></li>').join("")+"</ol>";
   const hero=returns.length ? runs[last].name : String(p.legends.length);
-  return {id:"timeline",kicker:"Legend timeline",title:returns.length?"A familiar Legend returned":"The Legends you brought",
-    value:hero,unit:returns.length?"back on "+date(runs[last].start):"Legends across your dated entries",
-    context:known.length+" of "+p.events.length+" tournaments recorded your Legend. "+(view.length<runs.length ?"A chapter from your timeline. ":"")+
-      "Dates mark tournament appearances.",visual:chronology(view),
-    method:"Order known event Legends by tournament start date. Combine consecutive sightings of the same Legend and show their first and last dates. Different Legends recorded on the same day share one row without an inferred order. Events with missing Legends leave the intervening choice unknown. A return requires a different, individually identified Legend at an intervening date. Requires at least two distinct dated observations.",
+  return {id:"timeline",kicker:"Legend timeline",title:returns.length?"You came back to a familiar Legend":"The Legends you brought",
+    value:hero,unit:returns.length?"back in your deck on "+date(runs[last].start):noun(p.legends.length,"different Legend")+" played",
+    context:(firstReturn?"You played "+runs[firstReturn[1]].name+" in between. ":view.length<runs.length?"The timeline shows a selection of your tournaments. ":"")+legendCoverage(known.length,p.events.length),visual:chronology(view),
+    method:"The timeline follows tournament start dates. Consecutive appearances with the same Legend share a date range. Different Legends played on the same day share a row. A comeback means you played another named Legend between two appearances. We skip tournaments that don’t list your Legend.",
     evidence:()=>chronology(runs)+knownDeckEvidence(p.events)};
 }
 
@@ -1085,14 +1091,14 @@ function matchupStory(p) {
   const best=sorted[0];
   const tiedRates=best?sorted.filter(r=>r.wins*best.length===best.wins*r.length):[];
   const representative=winners[0];
-  const rateLine=best?"Best win rate with 2+ meetings · "+shortLegend(best.label)+" "+pct(best.wins/best.length)+" ("+best.wins+"/"+best.length+")"+
-    (tiedRates.length>1?", tied with "+pluralCount(tiedRates.length-1,"other Legend"):"")+".":"No Legend had two recorded meetings for a rate comparison.";
-  const detail=()=>table(["Opposing Legend","Match wins","Played matches","Match win rate"],rows.map(r=>[r.label,r.wins,r.length,r.length>=2?pct(r.wins/r.length):"Below two meetings"]));
-  return {id:"matchup",kicker:"Across the table",title:winners.length>1?"Your most-beaten Legends tied":"The Legend you beat most",
+  const rateLine=best?"Your best win rate in repeat matchups was "+pct(best.wins/best.length)+" against "+shortLegend(best.label)+" ("+outOf(best.wins,best.length)+" matches won)."+
+    (tiedRates.length>1?" "+pluralCount(tiedRates.length-1,"other Legend")+" tied that rate.":""):"You faced each listed Legend once.";
+  const detail=()=>table(["Opposing Legend","Wins","Matches","Win rate"],rows.map(r=>[r.label,r.wins,r.length,r.length>=2?pct(r.wins/r.length):"Only one match"]));
+  return {id:"matchup",kicker:"Across the table",title:winners.length>1?"The Legends you beat most":"The Legend you beat most",
     value:shortLegend(representative.label),unit:pluralCount(maxWins,"match win")+" in "+pluralCount(representative.length,"meeting")+
       (winners.length>1?" · shared lead":""),
-    context:rateLine+" Opponent Legend known in "+known.length+" / "+p.played.length+" matches.",visual:meetingStrip(representative.items),
-    method:topMatchesMethod+" Group matches by the opposing full Legend name. Most beaten maximizes total match wins. Best match win rate maximizes W / (W + L + D) across Legends with two or more played matches. Equal totals or rates share the lead. For tied rates the larger sample is displayed first. Requires at least one match win with a named opposing Legend.",
+    context:rateLine,visual:meetingStrip(representative.items),
+    method:topMatchesMethod+" Your results name the opposing Legend in "+outOf(known.length,p.played.length)+" "+noun(p.played.length,"match","matches")+". The headline counts wins against each Legend. Win rate is wins divided by matches, including draws. We compare rates once you’ve met a Legend twice. Equal totals or rates share first place. For a tied rate, we show the Legend you faced more often first.",
     evidence:()=>detail()+editorialRoundRows(known)};
 }
 
@@ -1110,21 +1116,21 @@ function lossLeaderStory(p,opponent) {
   if(!rows[0]?.score)return null;
   const leader=rows[0], tied=rows.filter(g=>g.score===leader.score);
   const name=opponent?leader.label:shortLegend(leader.label);
-  const unit=(gameMode?"individual game":"match");
-  const unitPlural=gameMode?"individual games":"matches";
+  const unit=gameMode?"game":"match";
+  const unitPlural=gameMode?"games":"matches";
   const label=opponent?"Opponent":"Opposing Legend";
-  const title=opponent?(tied.length>1?"Your toughest opponents tied":"Your season nemesis"):
-    (tied.length>1?"Your toughest Legends tied":"Your toughest opposing Legend");
-  const coverage=gameMode?"Scores and "+(opponent?"opponents":"opposing Legends")+" known in "+sample.length+" of "+p.played.length+" played matches.":
-    "Match losses shown. Game scores are unavailable for these "+pluralCount(all.length,"identified match","identified matches")+".";
+  const title=opponent?(tied.length>1?"A tie for your toughest opponent":"Your toughest opponent"):
+    (tied.length>1?"A tie for your toughest matchup":"Your toughest opposing Legend");
+  const coverage=gameMode?(sample.length===p.played.length?"Every match lists":"For "+outOf(sample.length,p.played.length)+" matches, your results list")+" both the "+(opponent?"opponent":"opposing Legend")+" and the game score.":
+    "These results list "+(opponent?"your opponent":"the opposing Legend")+" but don’t give game scores, so this counts match losses.";
   const crowded=tied.length>3;
   return {id:opponent?"nemesis":"tough-legend",kicker:opponent?"Season nemesis":"The hard matchup",title,
     value:crowded?pluralCount(tied.length,opponent?"opponent":"Legend"):name,
-    unit:crowded?"tied at "+pluralCount(leader.score,unit,unitPlural)+" lost to each":pluralCount(leader.score,unit,unitPlural)+" lost in "+pluralCount(leader.items.length,"meeting")+(tied.length>1?" · shared lead":""),
-    context:(!crowded && tied.length>1?pluralCount(tied.length,opponent?"opponent":"Legend")+" shared the highest total. ":"")+coverage,
+    unit:crowded?"you lost "+pluralCount(leader.score,unit,unitPlural)+" to each":pluralCount(leader.score,unit,unitPlural)+" lost in "+pluralCount(leader.items.length,"meeting"),
+    context:(!crowded && tied.length>1?"Tied with "+englishList.format(tied.slice(1).map(g=>opponent?g.label:shortLegend(g.label)))+". ":"")+coverage,
     visual:crowded?'<div class="tie-roster"><p>Shared lead</p><ul>'+tied.slice(0,3).map(g=>'<li class="fit-name">'+esc(opponent?g.label:shortLegend(g.label))+'</li>').join("")+
-      '</ul><small>+'+fmt(tied.length-3)+' more</small></div>':meetingStrip(leader.items),method:topMatchesMethod+" Group by "+(opponent?"provider-scoped opponent identifier. Historic OpenRift alias keys identify the printed tournament name; identity across providers is unverified":"the full normalized name of the opposing Legend")+
-      ". Sum the opponent’s game wins from recorded nonempty scorelines, including games lost in matches the player won or drew. When no identified match has a game score, count lost matches and label the unit. Missing scorelines stay outside the sample. All groups tied at the largest positive total share the lead.",
+      '</ul><small>+'+fmt(tied.length-3)+' more</small></div>':meetingStrip(leader.items,gameMode),method:topMatchesMethod+" "+(opponent?"Each source identifies opponents by player ID or tournament name. We keep players from different sources separate.":"We group your matches by the opposing Legend’s full name.")+
+      " We count every game you lost, even in matches you won or drew. Matches without game scores are skipped unless none of the named matchups have scores. In that case, we count match losses. Equal totals share first place.",
     evidence:()=>table([label,"Meetings in sample",gameMode?"Individual games lost":"Matches lost"],rows.map(r=>[r.label,r.items.length,r.score]))+editorialRoundRows(sample)};
 }
 
@@ -1133,8 +1139,8 @@ function streakStory(p) {
   if(run.length<2)return null;
   const first=run[0],last=run.at(-1);
   return {id:"streak",kicker:"Round by round",title:"Your longest winning streak",value:String(run.length),unit:"consecutive match wins",
-    context:first.event.title+" · "+[first.phase,roundName(first)+"–"+roundName(last)].filter(Boolean).join(" · ")+". Tournament began "+date(first.event.date)+".",
-    visual:editorialRun(run),method:topMatchesMethod+" Find the longest run of wins in consecutive numbered rounds in one event and phase. A loss, draw, bye, intentional draw, missing round, phase change or event boundary ends the run. Show the earliest recorded streak if tied. Requires two consecutive wins.",
+    context:"You won rounds "+fmt(first.round)+" through "+fmt(last.round)+" at "+first.event.title+" ("+date(first.event.date)+(first.phase?", "+first.phase:"")+").",
+    visual:editorialRun(run),method:topMatchesMethod+" A streak needs at least two wins in consecutive numbered rounds of the same tournament stage. A loss, draw, bye, missing round or change of stage ends it. If two streaks are equally long, we show the earlier one.",
     evidence:()=>editorialRoundRows(run)};
 }
 
@@ -1144,16 +1150,16 @@ function regionalStory(p) {
   const best=[...events].filter(e=>positive(e.place)).sort((a,b)=>a.place-b.place || a.date.localeCompare(b.date))[0] || events[0];
   const published=publishedRecord(best.published);
   const played=best.matches.filter(isPlayed);
-  const wld=published?record(published)+" published W–L–D":played.length?series(played)+" played W–L–D":"Final record unreported";
+  const wld=published?record(published)+" in the standings":played.length?series(played)+" in played rounds":"No final record listed";
   const qualification=String(p.year)==="2026" && /europe|north america/i.test(best.title);
   const earlier=p.honors.rqTop64.filter(e=>e.date<best.date);
   const invitationEvidence=qualification?"<p>In 2026 a Regional Qualifier Top 64 earned an invitation usable in Europe or North America. "+link("Riot’s championship announcement","https://playriftbound.com/en-us/news/organizedplay/2026-regional-championship-info/")+"</p>"+
-    (earlier.length?evidenceHeading("Earlier indexed RQ Top 64 finishes")+editorialEventRows(earlier,e=>finishText(e)):""):"";
+    (earlier.length?evidenceHeading("Your earlier Top 64 qualifier finishes")+editorialEventRows(earlier,e=>finishText(e)):""):"";
   return {id:"regional",kicker:"Regional Championship",title:best.place?"Your championship finish":"You played at the championship",
-    value:best.place?"#"+fmt(best.place):String(events.length),unit:best.place && best.field>=best.place?"of "+fmt(best.field)+" players":best.place?"published finish":events.length===1?"championship appearance":"championship appearances",
+    value:best.place?"#"+fmt(best.place):String(events.length),unit:best.place && best.field>=best.place?"out of "+pluralCount(best.field,"player"):best.place?"in the final standings":noun(events.length,"championship appearance"),
     context:best.title+" · "+date(best.date)+".",field:fieldPosition(best),visual:editorialSplits([wld,...(best.deck?.name?[shortLegend(best.deck.name)]:[])]),
-    method:"Use documented participation in the Regional Championship category. If several championships are covered, display the lowest published final place, then the earliest date. Read field size and published W–L–D from that event. When the organizer record is missing, count the individual played rounds separately. Invitation routes are not inferred from participation.",
-    evidence:()=>editorialEventRows(events,e=>[e.place?finishText(e):"Finish unreported",e.published?record(e.published)+" published W–L–D":"Published record unreported",e.deck?.name].filter(Boolean).join(" · "))+
+    method:"If you played several Regional Championships, we show your highest published finish and use the earlier date to break a tie. The field size and match record come from that tournament. If the organizer didn’t publish a record, we use the results of the rounds you played. A championship result tells us you competed there, but not how you qualified.",
+    evidence:()=>editorialEventRows(events,e=>[e.place?finishText(e):"No finish listed",e.published?record(e.published)+" in the standings":"No published match record",e.deck?.name].filter(Boolean).join(" · "))+
       editorialRoundRows(p.played.filter(m=>events.includes(m.event)))+invitationEvidence};
 }
 
@@ -1161,16 +1167,16 @@ function otherSeasonStories(p) {
   const result=[],total=p.events.length;
   if(total>=2) {
     const peak=p.dateBins[0],peaks=p.dateBins.filter(g=>g.length===peak.length);
-    result.push({id:"calendar",kicker:"The calendar",title:peaks.length===1?month(peak.label)+" was your month":"Your busiest months tied",
+    result.push({id:"calendar",kicker:"The calendar",title:peaks.length===1?month(peak.label)+" was your busiest month":"A tie for your busiest month",
       value:String(peak.length),unit:(peak.length===1?"tournament":"tournaments")+" in "+month(peak.label),
-      context:peaks.length===1?"That month accounted for "+peak.length+" of your "+total+" appearances.":peaks.map(g=>month(g.label)).join(", ")+" each reached that count.",
-      visual:editorialCalendar(p.events),method:"Count indexed tournament appearances by calendar month in the season, including team events. List all months tied at the largest count. Requires two dated entries.",evidence:()=>editorialEventRows(p.events)});
+      context:peaks.length===1?"You played "+outOf(peak.length,total)+" tournaments that month.":englishList.format(peaks.map(g=>month(g.label)))+" each had "+pluralCount(peak.length,"tournament")+".",
+      visual:editorialCalendar(p.events),method:"Each tournament counts once, in the month it started. Team tournaments count too. With at least two tournaments, we can show your busiest month and any ties.",evidence:()=>editorialEventRows(p.events)});
   }
   const venue=p.stores[0],named=p.events.filter(e=>e.store);
   if(venue?.length>=3 && p.stores.filter(g=>g.length===venue.length).length===1) {
     result.push({id:"home",kicker:"Home table",title:"The venue you kept coming back to",value:String(venue.length),unit:"visits to "+venue.label,
-      context:venue.length+" of "+named.length+" tournaments with a recorded venue.",visual:editorialSplits(venue.items.slice(0,3).map(e=>date(e.date))),
-      method:"Count tournament appearances by recorded venue. Requires three appearances at the unique leading venue. Missing venue names stay outside the denominator.",evidence:()=>editorialEventRows(named,e=>e.store)});
+      context:"You played here more often than anywhere else. "+pluralCount(named.length,"tournament")+" listed a venue.",visual:editorialSplits(venue.items.slice(0,3).map(e=>date(e.date))),
+      method:"We count one visit per tournament that lists a venue. This story appears when you’ve played at the same venue at least three times and visited it more often than any other.",evidence:()=>editorialEventRows(named,e=>e.store)});
   }
   // With limited opponent or Legend information, a finish still tells an
   // independently sourced story, including when a local event has a small field.
@@ -1178,20 +1184,20 @@ function otherSeasonStories(p) {
   const best=p.honors.bestMajor || p.comparables[0] || ranked[0];
   if(best && !p.honors.championships.includes(best)) {
     const major=p.honors.majorEvents.includes(best),ratio=validRatio(best);
-    result.push({id:"finish",kicker:major?"The major circuit":"In the standings",title:major?"Your best major finish":ratio?"Your strongest field-relative finish":"Your best recorded placing",
-      value:"#"+fmt(best.place),unit:ratio?"of "+fmt(best.field)+" players":"published place",context:best.title+" · "+date(best.date)+".",
+    result.push({id:"finish",kicker:major?"The major circuit":"In the standings",title:major?"Your best major finish":ratio?"Your best finish by field size":"Your highest finish",
+      value:"#"+fmt(best.place),unit:ratio?"out of "+pluralCount(best.field,"player"):"in the final standings",context:best.title+" · "+date(best.date)+".",
       field:ratio?fieldPosition(best):"",visual:"",
-      method:major?"Choose the lowest known absolute final place in an individual Regional Qualifier or Regional Championship. Showdowns and Pre-Regional events are outside the eligible pool.":
-        ratio?"Minimize published place divided by field size among individual tournaments with both values. Requires one final place within a known field.":"Choose the lowest published place among individual tournaments with final standings.",
-      evidence:()=>editorialEventRows(major?p.honors.majorEvents:ranked,e=>e.place?finishText(e):"Final place unreported")});
+      method:major?"This is your highest finish at an individual Regional Qualifier or Regional Championship. Showdowns and Pre-Regional tournaments don’t count.":
+        ratio?"We divide your finishing place by the number of players. The smallest percentage is your best finish by field size. We compare solo tournaments that list both numbers.":"This is your highest finish among solo tournaments with published standings.",
+      evidence:()=>editorialEventRows(major?p.honors.majorEvents:ranked,e=>e.place?finishText(e):"No finish listed")});
   }
   const sc=p.honors.scorecard;
   if(sc.sample)result.push({id:"scorecard",kicker:"The scorecard",title:"How your matches added up",value:record(sc),unit:"wins · losses · draws",
-    context:sc.source+" · "+pluralCount(sc.sample,"match","matches")+".",visual:editorialSplits([pct(sc.rate)+" match win rate",sc.W+" / "+sc.sample+" won"]),
+    context:scorecardSource(p),visual:editorialSplits([pct(sc.rate)+" match win rate",outOf(sc.W,sc.sample)+" won"]),
     method:scorecardMethod,evidence:()=>scorecardEvidence(p)});
   return result;
 }
-const scorecardMethod="Use individual played rounds when available. Divide match wins by W + L + D; byes, intentional draws and team results are excluded. If there are no played rounds, use complete records published for individual tournaments and retain organizer conventions for byes and draws. Never combine published and reconstructed records.";
+const scorecardMethod="Your win rate is the share of matches you won, with draws included in the total. We use individual round results when available and leave out byes, intentional draws and team matches. If round results are missing for the whole season, we use the published records from solo tournaments, following each organizer’s scoring rules.";
 function scorecardEvidence(p) {
   return p.played.length?editorialRoundRows(p.played):editorialEventRows(p.events.filter(e=>!isTeamEvent(e) && publishedRecord(e.published)),e=>record(e.published)+" published W–L–D");
 }
@@ -1201,12 +1207,12 @@ function editorialStories(p) {
   if(!total)return [];
   const known=events.filter(e=>e.deck?.name),lead=p.legends[0];
   const ties=lead?p.legends.filter(g=>g.length===lead.length):[];
-  const legendCaption=lead?shortLegend(lead.label)+" · "+pluralCount(lead.length,"appearance")+" in "+pluralCount(known.length,"tournament")+" with a recorded Legend"+(ties.length>1?" · joint most played":" · most played"):"Your Legend is unreported.";
-  const artMethod=" A recorded main-event Regional Championship appearance unlocks alternate Legend art for this season when that printing exists. All other seasons use the standard illustration.";
+  const legendCaption=lead?"You brought "+shortLegend(lead.label)+" to "+pluralCount(lead.length,"tournament")+(ties.length>1?", tied for most played.":"."):"Your tournament results don’t list a Legend.";
+  const artMethod="A main-event Regional Championship result unlocks alternate Legend art when that printing exists. Otherwise, you’ll see the standard art.";
   const opening={id:"opening",kicker:p.year+" season opener",title:p.name+"’s season",value:String(total),
     unit:(p.premierOnly?"premier ":"")+(total===1?"tournament played":"tournaments played"),
     context:(events[0].date===events.at(-1).date?date(events[0].date):date(events[0].date)+" – "+date(events.at(-1).date))+", "+p.year+". "+legendCaption,
-    visual:"",method:"Count one appearance per indexed tournament in the selected season and scope, including team events. A Legend was recorded at "+known.length+" of "+total+" tournaments. "+legendMethod+" The cover features the first tied leader alphabetically when the artwork is available. If no Legend is known, the cover uses the season artwork."+artMethod,
+    visual:"",method:"Each tournament in your selected season counts once, including team tournaments. "+legendCoverage(known.length,total)+" "+legendMethod+" The cover features your most-played Legend, or the first alphabetically in a tie. If no Legend is listed, the cover shows the season year. "+artMethod,
     evidence:()=>knownDeckEvidence(events)};
   const regional=regionalStory(p),streak=streakStory(p);
   const chapters=[mostPlayedStory(p,known),legendTimeline(p,known),matchupStory(p),lossLeaderStory(p,false),lossLeaderStory(p,true),streak,regional].filter(Boolean);
@@ -1227,16 +1233,15 @@ function editorialStories(p) {
     selected.splice(selected.indexOf(highlight),1);
     selected.push(highlight);
   }
-  const h=p.honors, sc=h.scorecard;
+  const h=p.honors;
   const final={id:"final",highlightId:(regional || selected.at(-1))?.id,kicker:"Your season card",title:h.title,value:h.rank,
     unit:"",context:p.name+" · "+p.year+" · "+pluralCount(total,"tournament"),visual:"",
-    method:scorecardMethod+" "+sc.source+" · "+record(sc)+" W–L–D across "+pluralCount(sc.sample,"match","matches")+" from "+pluralCount(sc.events,"tournament")+". "+legendMethod+
-      " The personal title and Wrapped rank use the indexed season. "+h.titleReason+" "+h.rankReason+
-      " Major finish is the lowest published final place at an eligible Regional Qualifier or Regional Championship. Tags use confirmed solo results. A main needs three appearances, at least 60% of known Legends and Legend coverage in at least half the eligible events."+artMethod,
+    method:[h.titleReason+" "+h.rankReason,scorecardSource(p)+" "+scorecardMethod,
+      "Your best major finish comes from the final standings at a Regional Qualifier or Regional Championship. Season tags use your solo results. To earn a Legend’s main tag, you need to bring that champion at least three times and to at least 60% of the tournaments that list your Legend. At least half of your solo results must list a Legend.",artMethod].join("\n\n"),
     evidence:()=>(h.tags.length?evidenceHeading("Season tags")+h.tags.map(t=>'<details><summary>'+esc(t.label)+'</summary><p>'+esc(t.reason)+'</p>'+
       editorialEventRows(t.events,e=>[e.deck?.name,e.place?finishText(e):"",e.category].filter(Boolean).join(" · "))+'</details>').join(""):"")+
       evidenceHeading("Season appearances and Legends")+knownDeckEvidence(events)+evidenceHeading("Win rate")+scorecardEvidence(p)+
-      (h.majorEvents.length?evidenceHeading("Regional Qualifiers and Championships")+editorialEventRows(h.majorEvents,e=>[majorKind(e),e.place?finishText(e):"Final place unreported"].join(" · ")):"")};
+      (h.majorEvents.length?evidenceHeading("Regional Qualifiers and Championships")+editorialEventRows(h.majorEvents,e=>[majorKind(e),e.place?finishText(e):"No finish listed"].join(" · ")):"")};
   return [opening,...selected,final];
 }
 
@@ -1255,6 +1260,11 @@ const imports=new Map();
 const enrichments=new Map();
 let profiles=[...examples],profile,cards=[],chapter=0,reading=false;
 const fmt=x=>typeof x==="number"?int.format(x):String(x??"—");
+const noun=(n,one,many=one+"s")=>n===1?one:many;
+const pluralCount=(n,one,many)=>fmt(n)+" "+noun(n,one,many);
+const outOf=(n,total)=>fmt(n)+" of "+fmt(total);
+const englishList=new Intl.ListFormat("en",{style:"long",type:"conjunction"});
+const jointLeaders=groups=>groups.filter(g=>g.length===groups[0].length);
 const pct=x=>Number.isFinite(x)?decimal.format(x*100)+"%":"—";
 const record=r=>r?[r.W,r.L,r.D].join("–"):"—";
 const matchScore=m=>m.games?m.games.slice(0,m.games[2]>0?3:2).join("–"):"—";
@@ -1264,6 +1274,12 @@ const date=x=>dt.format(new Date(x));
 const month=x=>mt.format(new Date(x+"-01"));
 const roundName=m=>m.roundLabel||"R"+fmt(m.round);
 const series=matches=>record(count(matches));
+const recordWords=r=>[pluralCount(r.W,"win"),pluralCount(r.L,"loss","losses"),pluralCount(r.D,"draw")].join(" · ");
+function scorecardSource(p) {
+  const sc=p.honors.scorecard;
+  if (!sc.sample) return "There’s no match record for this season yet.";
+  return (p.played.length?"Round results":"Published standings")+" from "+pluralCount(sc.events,"tournament")+" cover "+pluralCount(sc.sample,"match","matches")+".";
+}
 
 function safeUrl(url){
   if(typeof url!=="string")return null;
@@ -1311,58 +1327,60 @@ function makeCards(p){
   const bestRun=p.events.filter(e=>!isTeamEvent(e)&&e.matches.some(isPlayed)).sort((a,b)=>
     (a.place??Infinity)-(b.place??Infinity)||b.matches.length-a.matches.length||(b.field??0)-(a.field??0))[0];
 
-  add("year","Your year","Your year in Riftbound",p.year,"Riftbound Wrapped",
-    p.name+" across "+events+" "+(events===1?"tournament":"tournaments")+".",
-    [[events,"tournaments played"],[played,"matches with round results"],[p.legends.length,"known Legends"]],
-    note("From "+date(p.days[0])+" to "+date(lastOf(p.days))+", "+p.year+". Open the event list for standings, scores and sources."),"gold");
+  add("year","Season overview","Your year in Riftbound",p.year,"competitive season",
+    "You played in "+pluralCount(events,"tournament")+(p.days.length===1?" on "+date(p.days[0]):" between "+date(p.days[0])+" and "+date(lastOf(p.days)))+".",
+    [[events,noun(events,"tournament")],[played,noun(played,"match","matches")+" with round results"],[p.legends.length,noun(p.legends.length,"Legend")+" in your results"]]);
 
   if(reported.events||played){
     const value=reported.events?reported:r;
-    add("record","Record","Your match record",record(value),reported.events?"Published wins · losses · draws":"Round wins · losses · draws",
-      reported.events?"Standings from "+reported.events+" events. Results are reported using each organizer's scoring convention.":"Each win, loss and draw comes from a reported round.",
-      [[record(r),"wins · losses · draws in played rounds"],[r.B,"byes"],[r.ID,"intentional draws"]],
-      note("Round results are available for "+logs+" of "+events+" events. The standings may also include byes and team results."),"blue");
+    add("record","Match record","Your match record",record(value),reported.events?"wins · losses · draws in the standings":"wins · losses · draws in played rounds",
+      reported.events?"Your record was "+record(value)+" in the published standings from "+pluralCount(reported.events,"tournament")+". Organizers may include byes or team results."+(played?" Your season card uses the individual rounds you played.":""):"You went "+record(value)+" in the individual rounds you played.",
+      [[played?record(r):"—","record from individual rounds"],[p.matches.length?r.B:"—",noun(r.B,"bye")],[p.matches.length?r.ID:"—",noun(r.ID,"intentional draw")]],
+      note("Individual match results are available for "+outOf(logs,events)+" "+noun(events,"tournament")+"."),"blue");
   }
 
   if(p.days.length){
     const byWeekday=groups(p.events,e=>wd.format(new Date(e.date)));
     const dates=[...p.dateBins].sort((a,b)=>a.label.localeCompare(b.label));
-    add("calendar","Calendar","Your tournament calendar",p.days.length,"recorded event days",
-      date(p.days[0])+" through "+date(lastOf(p.days))+".",
-      [[p.dateBins.filter(g=>g.length===p.dateBins[0].length).map(g=>month(g.label)).join(" / "),"busiest month(s)"],[byWeekday.filter(g=>g.length===byWeekday[0].length).map(g=>g.label).join(" / "),"most frequent day(s)"],...(p.longestBreak===null?[]:[[p.longestBreak,"longest gap in days"]])],
+    const months=jointLeaders(p.dateBins),weekdays=jointLeaders(byWeekday);
+    add("calendar","Tournament calendar","When you played",p.days.length,noun(p.days.length,"tournament start date"),
+      "Each tournament counts on its start date, even if it ran for several days.",
+      [[englishList.format(months.map(g=>month(g.label))),noun(months.length,"busiest month")],[englishList.format(weekdays.map(g=>g.label)),noun(weekdays.length,"busiest weekday")],...(p.longestBreak===null?[]:[[p.longestBreak,"longest gap (days)"]])],
       bars(dates,row=>month(row.label)),"lilac");
   }
 
   if(p.cities.length||p.countries.length||p.stores.length){
-    const shown=[...new Set(p.events.map(e=>e.city).filter(Boolean))];
-    add("travel","Travel","Where you played",p.cities.length||p.countries.length,p.cities.length?"documented cities":"documented countries",
-      (shown.length?shown:p.countries.map(g=>g.label)).join(" · "),
-      [[p.countries.length,"countries represented"],...(p.stores.length?[[p.stores[0].label,"most visited venue"]]:[])],
-      table(["Country","Events"],p.countries.map(g=>[g.label,g.length])),"green");
+    const places=p.cities.length?p.cities:p.countries.length?p.countries:p.stores;
+    const venues=jointLeaders(p.stores);
+    add("travel","Locations","Where you played",places.length,p.cities.length?noun(places.length,"city","cities"):p.countries.length?noun(places.length,"country","countries"):noun(places.length,"venue"),
+      "Your tournament results list "+englishList.format(places.map(g=>g.label))+".",
+      [...(p.countries.length?[[p.countries.length,noun(p.countries.length,"country","countries")]]:[]),...(venues.length?[[englishList.format(venues.map(g=>g.label)),noun(venues.length,"most visited venue")]]:[])],
+      p.countries.length?table(["Country","Tournaments"],p.countries.map(g=>[g.label,g.length])):"","green");
   }
 
   if(p.sets.length){
-    add("sets","Sets","Your year by set",p.sets.length,"sets with recorded events","For each known set, the record comes from the published event standings.",
-      [[p.sets.reduce((sum,g)=>sum+g.length,0),"events with a known set"]],
-      table(["Set","Events","Published record","Best place"],[...p.sets].sort((a,b)=>a.items[0].date.localeCompare(b.items[0].date)).map(g=>{
+    const named=p.sets.reduce((sum,g)=>sum+g.length,0);
+    add("sets","Sets","Your results by set",p.sets.length,noun(p.sets.length,"set")+" played","See your best finish and published match record for each set.",
+      [[outOf(named,events),noun(events,"tournament")+" with a set listed"]],
+      table(["Set","Tournaments","Published W–L–D","Best finish"],[...p.sets].sort((a,b)=>a.items[0].date.localeCompare(b.items[0].date)).map(g=>{
         const positions=g.items.map(e=>e.place).filter(Boolean),s=sumPublished(g.items);
         return [g.label,g.length,s.events?record(s):null,positions.length?"#"+fmt(Math.min(...positions)):null];
       })),"pink");
   }
 
   if(p.categories.length||p.formats.length){
-    add("formats","Formats","The circuits you played",p.categories.length||p.formats.length,p.categories.length?"event categories":"formats",
-      "How the recorded events break down.",p.formats.map(g=>[g.length,g.label]),
+    add("formats","Tournament types","The tournaments you entered",p.categories.length||p.formats.length,p.categories.length?noun(p.categories.length,"tournament category","tournament categories"):noun(p.formats.length,"format"),
+      "Here’s how often you played each tournament type or format.",p.formats.map(g=>[g.length,g.label]),
       chips(p.categories.map(g=>g.label+" · "+g.length)),"blue");
   }
 
   if(p.legends.length){
     const lead=p.legends[0],known=p.legends.reduce((n,g)=>n+g.length,0);
     const tied=p.legends.filter(g=>g.length===lead.length);
-    add("legend","Legends","Your Legends",tied.length>1?tied.length:shortLegend(lead.label),tied.length>1?"tied for most played":"most played Legend",
-      tied.length>1?tied.map(g=>shortLegend(g.label)).join(" · "):lead.label+" appeared at "+lead.length+" of "+known+" events with a recorded Legend.",
-      [[p.legends.length,"distinct Legends"],[known+"/"+events,"events with a known Legend"],[p.switches,"changes between consecutive tournaments"]],
-      table(["Legend","Events","Published record","Events with a record"],p.legends.map(g=>{const s=sumPublished(g.items);return [g.label,g.length,s.events?record(s):null,s.events+" / "+g.length];})),"pink");
+    add("legend","Legends","The Legends you played",tied.length>1?tied.length:shortLegend(lead.label),tied.length>1?"Legends tied for most played":"most-played Legend",
+      tied.length>1?"You brought "+englishList.format(tied.map(g=>shortLegend(g.label)))+" to "+pluralCount(lead.length,"tournament")+" each.":"You brought "+lead.label+" to "+outOf(lead.length,known)+" "+noun(known,"tournament")+" that listed your Legend.",
+      [[p.legends.length,noun(p.legends.length,"different Legend")],[outOf(known,events),noun(events,"tournament")+" with a Legend listed"],[p.switches,noun(p.switches,"Legend change")+" between tournaments"]],
+      table(["Legend","Tournaments","Published W–L–D","With a record"],p.legends.map(g=>{const s=sumPublished(g.items);return [g.label,g.length,s.events?record(s):null,outOf(s.events,g.length)];})),"pink");
   }
 
   if(p.scores.length){
@@ -1370,90 +1388,95 @@ function makeCards(p){
     const a=wins.filter(m=>m.games[0]===2&&m.games[1]===0&&!(m.games[2]>0)).length;
     const b=wins.filter(m=>m.games[0]===2&&m.games[1]===1&&!(m.games[2]>0)).length;
     const one=wins.filter(m=>m.games[0]===1&&m.games[1]===0&&!(m.games[2]>0)).length;
-    add("scores","Game scores","How you won",a+" / "+b,"2–0 wins / 2–1 wins","The most frequent recorded score was "+p.scoreRows[0].label+".",
-      [[p.scores.length+" / "+played,"matches with a game score"],[one,"1–0 wins"]],
+    const common=jointLeaders(p.scoreRows);
+    add("scores","Match scores","How your matches ended",a+" / "+b,"2–0 wins / 2–1 wins",
+      "You won "+pluralCount(a,"match","matches")+" 2–0 and "+fmt(b)+" by a score of 2–1. "+(common.length===1?"Your most common score overall was "+common[0].label+".":englishList.format(common.map(g=>g.label))+" tied as your most common scores."),
+      [[outOf(p.scores.length,played),noun(played,"match","matches")+" with a score"],[one,noun(one,"1–0 win")]],
       bars(p.scoreRows,g=>g.label),"green");
-    add("games","Games","Inside the matchup",p.games.wins+"–"+p.games.losses,"Recorded games won · lost",
-      "Game counts from "+p.scores.length+" match scores at the covered events.",
-      [[p.games.wins-p.games.losses,"game differential"],[p.games.draws,"individual game draws reported"]],
-      note("Game-draw totals were supplied for "+p.games.knownDraws+" of "+p.scores.length+" match scores."),"blue");
+    add("games","Individual games","Your record in individual games",p.games.wins+"–"+p.games.losses,"games won · lost",
+      "A match can last several games. These totals come from "+pluralCount(p.scores.length,"match score")+".",
+      [[p.games.wins-p.games.losses,"games won minus games lost"],[p.games.knownDraws?p.games.draws:"—","games drawn"]],
+      note("Draw counts are available for "+outOf(p.games.knownDraws,p.scores.length)+" "+noun(p.scores.length,"match score")+"."),"blue");
   }
 
   if(played){
-    add("streak","Streaks","Your longest run",p.streak.length,"wins in a row at one event",
-      p.streak.length?p.streak[0].event.title+"." : "The match logs show your tournament sequences.",
-      [[p.unbeaten.length,"longest unbeaten run"],[p.lossStreak.length,"longest losing run"]],
-      trail(p.streak.slice(0,20))+note("Calculated within individual events with round logs. Byes and intentional draws are kept separate."),"gold");
+    add("streak","Streaks","Your longest winning streak",p.streak.length,noun(p.streak.length,"match win")+" in a row",
+      p.streak.length?"Your best run came at "+p.streak[0].event.title+".":"There are no wins in your numbered rounds.",
+      [[p.unbeaten.length,"longest unbeaten streak"],[p.lossStreak.length,"longest losing streak"]],
+      trail(p.streak.slice(0,20))+note("Each streak follows consecutive rounds in one stage of a tournament. A bye, an intentional draw or a missing round breaks the streak."),"gold");
     if(p.withinAfterLoss.length||p.bestRecovery){
       const c=p.bestRecovery,x=count(p.withinAfterLoss);
-      add("recovery","Comebacks","How you bounced back",c?record(c.last):record(x),c?"record after the turning point":"next match after a loss",
-        c?c.event.title+" · "+record(c.first)+" through round "+c.after+".":"Your next match after a loss at the same event.",
-        [[x.W,"wins after losses"],[p.withinAfterLoss.length,"losses with a recorded next match"]],c?trail(c.event.matches):"","pink");
+      add("recovery","Comebacks","How you bounced back",c?record(c.last):record(x),c?"record for the rest of the tournament":"record after a loss",
+        c?"At "+c.event.title+", you were "+record(c.first)+" after round "+c.after+". You went "+record(c.last)+" from there.":"This is how you did in the next match you played after a loss at the same tournament.",
+        [[x.W,noun(x.W,"win")+" after a loss"],[p.withinAfterLoss.length,noun(p.withinAfterLoss.length,"loss","losses")+" followed by another match"]],c?trail(c.event.matches):"","pink");
     }
-    add("open-close","Openers and closers","First and last matches",p.closers.W+"/"+p.hasEnds,"final matches won",
-      "The first and last played match at each tournament with a round log.",
-      [[record(p.starters),"opening record"],[record(p.closers),"closing record"]],"","green");
+    add("open-close","First and last matches","How you started and finished",outOf(p.closers.W,p.hasEnds),noun(p.hasEnds,"tournament")+" ended with a win",
+      "We count the first and last match you played at each tournament with round results.",
+      [[record(p.starters),"first-match record"],[record(p.closers),"last-match record"]],"","green");
   }
 
   if(best){
     const knownDay2=p.events.filter(e=>typeof e.qualifierDay2==="boolean");
     const top8=p.placements.filter(e=>e.field>=8&&e.place<=8).length;
     const wins=p.placements.filter(e=>e.place===1).length;
-    add("finish","Best finish","Your best placing","#"+fmt(best.place),"place",
-      best.title+(best.field?" · "+fmt(best.field)+" in the published field.":"."),
-      [[wins,"event wins"],[top8,"top 8 finishes"],...(knownDay2.length?[[knownDay2.filter(e=>e.qualifierDay2).length+"/"+knownDay2.length,"known Day 2 conversions"]]:[])],
-      (relative?note("Best relative finish was top "+pct(validRatio(relative))+" at "+relative.title+". Field size uses "+relative.fieldSource+"."):"")+
-      table(["Event","Place","Field","Top share"],p.placements.slice(0,10).map(e=>[e.title,"#"+fmt(e.place),e.field,pct(validRatio(e))])),"lilac");
+    add("finish","Best finish","Your highest finish","#"+fmt(best.place),"best solo finish",
+      "You finished #"+fmt(best.place)+(validRatio(best)?" out of "+pluralCount(best.field,"player"):"")+" at "+best.title+".",
+      [[wins,noun(wins,"tournament win")],[top8,noun(top8,"Top 8 finish","Top 8 finishes")],...(knownDay2.length?[[outOf(knownDay2.filter(e=>e.qualifierDay2).length,knownDay2.length),"Day 2 qualifications in reported results"]]:[])],
+      note("Top 8 finishes count tournaments with at least eight players.")+(relative?note("By field size, your best finish was in the top "+pct(validRatio(relative))+" at "+relative.title+"."+(relative.fieldSource?" Field size is based on "+relative.fieldSource+".":"")):"")+
+      table(["Tournament","Place","Field size","Top %"],p.placements.slice(0,10).map(e=>[e.title,"#"+fmt(e.place),e.field,pct(validRatio(e))])),"lilac");
   }
 
   if(bestRun){
     const swiss=[...bestRun.standings].reverse().find(s=>s.type?.toUpperCase().includes("SWISS"));
-    const cut=bestRun.matches.filter(m=>m.type?.includes("ELIMINATION")&&isPlayed(m));
-    add("run","Round by round","Your featured run",bestRun.place?"#"+fmt(bestRun.place):series(bestRun.matches),bestRun.place?"place":"record in played matches",
-      bestRun.title+" · "+series(bestRun.matches)+" in matches played.",
-      [...(swiss?[["#"+fmt(swiss.rank),"Swiss finish"]]:[]),...(cut.length?[[series(cut),"Top Cut record"]]:[]),[count(bestRun.matches).B,"byes"]],
-      trail(bestRun.matches)+table(["Round","Phase","Opponent","Result","Score","Table"],bestRun.matches.map(m=>[roundName(m),m.phase,m.rival,outcomes[m.result],matchScore(m),m.table])),"gold");
+    const cut=bestRun.matches.filter(m=>m.type?.includes("ELIMINATION")&&isPlayed(m)),byes=count(bestRun.matches).B;
+    add("run","Round by round","One tournament, round by round",bestRun.place?"#"+fmt(bestRun.place):series(bestRun.matches),bestRun.place?"tournament finish":"match record",
+      "You went "+series(bestRun.matches)+" at "+bestRun.title+".",
+      [...(swiss?.rank?[["#"+fmt(swiss.rank),"Swiss finish"]]:[]),...(cut.length?[[series(cut),"Top Cut record"]]:[]),[byes,noun(byes,"bye")]],
+      trail(bestRun.matches)+table(["Round","Stage","Opponent","Result","Game score","Table"],bestRun.matches.map(m=>[roundName(m),m.phase,m.rival,outcomes[m.result],matchScore(m),m.table])),"gold");
   }
 
   if(p.byPhase.length){
-    add("phases","Phases","Swiss and elimination",p.byPhase.reduce((n,g)=>n+g.length,0),"matches with a known phase",
-      "Results by stage in the available round logs.",p.byPhase.map(g=>[series(g.items),g.label]),bars(p.byPhase,g=>g.label),"blue");
+    const total=p.byPhase.reduce((n,g)=>n+g.length,0);
+    add("phases","Tournament stages","Your record by stage",total,noun(total,"match","matches")+" with a stage listed",
+      p.byPhase.length>1?"Compare your wins, losses and draws in Swiss and Top Cut. The bars show how many matches you played in each stage.":"Your results list "+p.byPhase[0].label+" as the stage for "+pluralCount(total,"match","matches")+".",p.byPhase.map(g=>[series(g.items),g.label]),bars(p.byPhase,g=>g.label),"blue");
   }
 
   if(p.recordedTables.length){
     const top=p.recordedTables[0];
-    add("tables","Tables","Your highest table",top.table,"best recorded table",top.event.title+" · "+roundName(top)+".",
-      [[p.recordedTables.filter(m=>m.table<=10).length,"matches at tables 1–10"],[p.recordedTables.length,"matches with a table number"]],
-      table(["Event","Round","Table","Result"],p.recordedTables.slice(0,8).map(m=>[m.event.title,roundName(m),m.table,outcomes[m.result]])),"green");
+    add("tables","Table numbers","Your lowest table number",top.table,"lowest table number",
+      "You played at table "+fmt(top.table)+" in "+roundName(top)+" at "+top.event.title+".",
+      [[p.recordedTables.filter(m=>m.table<=10).length,"appearances at tables 1–10"],[p.recordedTables.length,noun(p.recordedTables.length,"match","matches")+" with a table number"]],
+      table(["Tournament","Round","Table","Result"],p.recordedTables.slice(0,8).map(m=>[m.event.title,roundName(m),m.table,outcomes[m.result]])),"green");
   }
 
   if(p.rivals.length){
     const repeats=p.rivals.filter(g=>g.length>1),show=repeats.length?repeats:p.rivals;
-    add("rivals","Opponents","Across the table",p.rivals.length,"opponents",
-      repeats.length?"The most frequent opponent was "+repeats[0].label+".":"Players you faced this season.",
-      [[repeats.length,"repeat opponents within a source"]],
+    const frequent=jointLeaders(repeats);
+    add("rivals","Opponents","Who you faced",p.rivals.length,noun(p.rivals.length,"opponent")+" listed",
+      repeats.length?"You faced "+englishList.format(frequent.map(g=>g.label))+" "+pluralCount(repeats[0].length,"time")+(frequent.length>1?" each.":"."):"You met each listed opponent once.",
+      [[repeats.length,noun(repeats.length,"opponent")+" you faced more than once"]],
       table(["Opponent","Matches","W–L–D"],show.slice(0,10).map(g=>[g.label,g.length,series(g.items)]))+
-      note("Opponents are grouped by a source's player ID or published name."),"pink");
+      note("We match opponents by player ID or tournament name within each source. The same player can appear separately across sources."),"pink");
   }
 
   if(p.rivalLegends.length){
-    const lead=p.rivalLegends[0];
-    add("matchups","Matchups","Legends you faced",shortLegend(lead.label),"most frequent opposing Legend",
-      lead.label+" appeared in "+lead.length+" matches.",[[p.rivalLegends.length,"different opposing Legends"],[p.mirrors.length,"confirmed mirrors"]],
+    const lead=p.rivalLegends[0],tied=jointLeaders(p.rivalLegends);
+    add("matchups","Opposing Legends","The Legends you faced",tied.length>1?tied.length:shortLegend(lead.label),tied.length>1?"Legends tied for most matches against you":"Legend you faced most",
+      "You faced "+englishList.format(tied.map(g=>g.label))+" in "+pluralCount(lead.length,"match","matches")+(tied.length>1?" each.":"."),[[p.rivalLegends.length,noun(p.rivalLegends.length,"opposing Legend")],[p.mirrors.length,noun(p.mirrors.length,"mirror match","mirror matches")]],
       table(["Opposing Legend","Matches","W–L–D"],p.rivalLegends.slice(0,12).map(g=>[g.label,g.length,series(g.items)])),"blue");
   }
 
   if(p.mirrors.length){
-    add("mirrors","Mirrors","Same Legend, both sides",p.mirrors.length,"confirmed mirror matches","Matches where both recorded Legends match.",
-      [[series(p.mirrors),"mirror record"]],table(["Event","Round","Legend","Score"],p.mirrors.slice(0,10).map(m=>[m.event.title,roundName(m),m.ownDeck.name,matchScore(m)])),"lilac");
+    add("mirrors","Mirror matches","Same Legend on both sides",p.mirrors.length,noun(p.mirrors.length,"mirror match","mirror matches"),"In these matches, you and your opponent played the same Legend.",
+      [[series(p.mirrors),"mirror match record"]],table(["Tournament","Round","Legend","Game score"],p.mirrors.slice(0,10).map(m=>[m.event.title,roundName(m),m.ownDeck.name,matchScore(m)])),"lilac");
   }
 
   if(p.rated.length){
     const recent=lastOf(p.rated);
-    add("ratings","Ratings","Recorded rating updates",decimal.format(recent.rating),"latest reported rating",recent.title+".",
-      [[p.rated.length,"events with a rating update"]],
-      table(["Event","Rating","Peak","Source"],p.rated.map(e=>[e.title,decimal.format(e.rating),e.peak==null?null:decimal.format(e.peak),e.ratingSource]))+
-      note("Snapshots come from the named sources and can use different scales."),"lilac");
+    add("ratings","Player rating","Your latest rating",decimal.format(recent.rating),"latest reported rating","Your most recent rating comes from "+recent.title+".",
+      [[p.rated.length,noun(p.rated.length,"tournament")+" with a rating update"]],
+      table(["Tournament","Rating","Peak rating","Source"],p.rated.map(e=>[e.title,decimal.format(e.rating),e.peak==null?null:decimal.format(e.peak),e.ratingSource]))+
+      note("Each source uses its own rating scale. Compare updates from the same source."),"lilac");
   }
 
   if(events)seasonExtras(p,add);
@@ -1465,13 +1488,13 @@ function renderSources(){
   $("source-count").textContent=p.events.length;
   const rows=p.events.map(e=>'<tr><td>'+link(e.title,e.url)+'</td><td>'+esc(date(e.date))+
     '</td><td>'+esc(fmt(e.place?("#"+fmt(e.place)+(e.field?" / "+fmt(e.field):"")):null))+
-    '</td><td>'+esc(record(e.published))+'</td><td>'+esc(e.source)+(e.sourceUrls||[]).filter(url=>url!==e.url).map(url=>" · "+link("Additional results",url)).join("")+(e.premierUrl && e.premierUrl!==e.roundUrl?" · "+link("Tournament results",e.premierUrl):"")+(e.roundUrl?" · "+link("Round log",e.roundUrl):e.roundSource?" · "+esc(e.roundSource):"")+
+    '</td><td>'+esc(record(e.published))+'</td><td>'+esc(e.source)+(e.sourceUrls||[]).filter(url=>url!==e.url).map(url=>" · "+link("Additional results",url)).join("")+(e.premierUrl && e.premierUrl!==e.roundUrl?" · "+link("Tournament results",e.premierUrl):"")+(e.roundUrl?" · "+link("Round results",e.roundUrl):e.roundSource?" · "+esc(e.roundSource):"")+
     '</td></tr>').join("");
   const entryLists=(p.registrations||[]).map(r=>"<li>"+link(r.title,r.url)+" · "+esc(r.date)+"</li>").join("");
   const refs=(p.references||[]).map(r=>'<li>'+link(r.label,r.url)+'</li>').join("");
-  $("source-content").innerHTML=(p.riotId?note("Featured Riot ID: "+p.riotId+". The tournament names match this player’s public results. Account ownership is unconfirmed."):note(p.archive?"These results belong to the name used at the tournaments below.":"These results come from the tournaments you added."))+
-    '<div class="table-wrap"><table class="detail-table"><thead><tr><th>Event</th><th>Date</th><th>Place</th><th>Published W–L–D</th><th>Sources</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-    (refs?'<ul class="source-list">'+refs+'</ul>':"")+(entryLists?"<h3>On the entry list</h3><p>These events have yet to publish a result for you.</p><ul>"+entryLists+"</ul>":"");
+  $("source-content").innerHTML=(p.riotId?note("These tournament results match the name "+p.riotId+". Account ownership hasn’t been verified."):note(p.archive?"These results use the player name listed by each organizer.":"These results come from the tournaments you added."))+
+    '<div class="table-wrap"><table class="detail-table"><thead><tr><th>Tournament</th><th>Date</th><th>Finish</th><th>Published W–L–D</th><th>Sources</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    (refs?'<ul class="source-list">'+refs+'</ul>':"")+(entryLists?"<h3>Registrations</h3><p>These tournaments have you on the entry list. Your season totals count tournaments with a result.</p><ul>"+entryLists+"</ul>":"");
 }
 
 const selectedImports=()=>[...imports.values()].filter(e=>e.select.value);
@@ -1568,11 +1591,16 @@ let chapters = [];
 let statsProfile;
 function stamp(p) {
   const value = p.refreshedAt || (p.sample ? "2026-12-02" : null);
-  return value ? new Date(value).toLocaleDateString("en-US",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}) : "date unavailable";
+  return value ? new Date(value).toLocaleDateString("en-US",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}) : "";
 }
 function coverage(p) {
-  return date(p.days[0]) + " – " + date(lastOf(p.days)) + ", " + p.year + " · " +
-    (p.stale ? "Cached summary · " : p.sample || p.archive ? "Updated " : "Imported ") + stamp(p);
+  const updated=stamp(p),period=seasonPeriod(p);
+  if (p.stale) return period+" · Saved results"+(updated?" from "+updated:"");
+  return updated?period+" · "+(p.sample || p.archive?"Updated ":"Imported ")+updated:period;
+}
+function seasonPeriod(p) {
+  const from=p.days[0],to=lastOf(p.days);
+  return (from===to?date(from):date(from)+" – "+date(to))+", "+p.year;
 }
 function landing() {
   initializeLanding();
@@ -1709,13 +1737,13 @@ function renderOpenEvidence() {
   const methods=$("story-methods"), sources=$("source-content");
   if (methods.parentElement.open && !methods.hasChildNodes()) {
     methods.innerHTML=cards.map(c=>
-      "<details><summary>"+esc(c.kicker)+"</summary><p>"+esc(c.method)+"</p>"+c.evidence()+"</details>"
+      "<details><summary>"+esc(c.kicker)+"</summary>"+c.method.split("\n\n").map(part=>"<p>"+esc(part)+"</p>").join("")+c.evidence()+"</details>"
     ).join("");
   }
   if ($("evidence").open && !sources.hasChildNodes()) {
     renderSources();
     sources.insertAdjacentHTML("beforeend",profile.events.filter(e=>e.matches.length).map(e=>
-      '<details><summary>'+esc(e.title)+' · '+esc(e.date)+' · '+e.matches.length+' rounds</summary>'+table(["Round","Phase","Opponent","Result","Games"],e.matches.map(m=>[roundName(m),m.phase,m.rival,outcomes[m.result],matchScore(m)]))+'</details>'
+      '<details><summary>'+esc(e.title)+' · '+esc(date(e.date))+' · '+pluralCount(e.matches.length,"round")+'</summary>'+table(["Round","Stage","Opponent","Result","Game score"],e.matches.map(m=>[roundName(m),m.phase,m.rival,outcomes[m.result],matchScore(m)]))+'</details>'
     ).join(""));
   }
 }
@@ -1737,23 +1765,20 @@ function portraitSummary(p){
   const lead=p.legends[0];
   const tied=lead && p.legends.filter(g=>g.length===lead.length).length>1;
   const known=p.legends.reduce((n,g)=>n+g.length,0);
-  const from=p.days[0], to=p.days.at(-1);
   return {
     illustration:backgroundForProfile(p),
     legend:lead?.label || "",
-    legendLabel:tied?"Joint most-played Legend":"Most-played Legend",
-    legendSample:lead?lead.length+" of "+known:"",
-    appearanceLabel:known===1?"appearance":"appearances",
-    period:(from===to?date(from):date(from)+" – "+date(to))+", "+p.year,
+    legendLabel:tied?"Tied for most played":"Most-played Legend",
+    legendSample:lead?outOf(lead.length,known)+" "+noun(known,"tournament")+" with a Legend listed":"",
+    period:seasonPeriod(p),
     title:p.honors.title,rank,emblem:cardLibrary.emblems[rank],tags,
     tournamentCount:fmt(p.events.length),
     tournamentLabel:(p.premierOnly?"premier ":"")+"tournament"+(p.events.length===1?"":"s")+" played",
     scorecard, rate:pct(scorecard.rate),
     hasRate:scorecard.sample>0,
-    scoreLabel:scorecard.sample?record(scorecard)+" W–L–D":"Match record unavailable",
-    sourceLabel:scorecard.sample?scorecard.source+" · "+fmt(scorecard.sample)+" match result"+(scorecard.sample===1?"":"s")+
-      " from "+scorecard.events+" "+(scorecard.events===1?"event":"events"):"",
-    majorValue:bestMajor?"#"+fmt(bestMajor.place)+(bestMajor.field?" of "+fmt(bestMajor.field):""):"No indexed finish",
+    scoreLabel:scorecard.sample?recordWords(scorecard):"No match record listed",
+    sourceLabel:scorecardSource(p),
+    majorValue:bestMajor?"#"+fmt(bestMajor.place)+(bestMajor.field?" of "+fmt(bestMajor.field):""):"No regional finish listed",
     majorLabel:bestMajor?.title || ""
   };
 }
@@ -1765,8 +1790,8 @@ function storyPortrait(art, caption, year) {
 }
 function openingPortrait(c,s){
   const caption=s.legend
-    ? '<span>'+esc(s.legendLabel)+'</span><b>'+esc(s.legend)+'</b><small>'+esc(s.legendSample+' '+s.appearanceLabel)+'</small>'
-    : '<span>No Legend reported</span>';
+    ? '<span>'+esc(s.legendLabel)+'</span><b>'+esc(s.legend)+'</b><small>'+esc(s.legendSample)+'</small>'
+    : '<span>No Legend listed</span>';
   return storyPortrait(s.illustration,caption,profile.year)+
     '<div class="chapter-copy"><p class="story-kicker">'+esc(c.kicker)+'</p><h2 id="chapter-title">'+esc(c.title)+'</h2>'+
     '<div class="opening-total"><strong>'+esc(s.tournamentCount)+'</strong><span>'+esc(s.tournamentLabel)+'</span></div>'+
@@ -1804,7 +1829,7 @@ function closingPortrait(s,titleId="chapter-title"){
     '<div class="portrait-score">'+(s.hasRate?'<span class="portrait-rate">'+esc(s.rate)+'</span><b>win rate</b>':"")+
     '<span class="portrait-wld">'+esc(s.scoreLabel)+'</span></div>'+
     (s.hasRate?'<div class="score-breakdown"><div class="segments" aria-hidden="true">'+bands+'</div></div><p class="portrait-source">'+esc(s.sourceLabel)+'</p>':"")+
-    '<dl class="finish-lines"><div><dt>Best RQ / RC finish</dt><dd><b>'+esc(s.majorValue)+'</b> '+esc(s.majorLabel)+'</dd></div></dl>'+
+    '<dl class="finish-lines"><div><dt>Best regional finish</dt><dd><b>'+esc(s.majorValue)+'</b> '+esc(s.majorLabel)+'</dd></div></dl>'+
     (tags?'<ul class="season-tags" aria-label="Season tags">'+tags+'</ul>':"")+'</div>';
 }
 // Measure the actual glyphs, including fallback fonts and letter spacing, in their final layout.
