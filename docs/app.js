@@ -1504,20 +1504,6 @@ function makeCards(p){
   return list;
 }
 
-function renderSources(){
-  const p=profile;
-  $("source-count").textContent=p.events.length;
-  const rows=p.events.map(e=>'<tr><td>'+link(e.title,e.url)+'</td><td>'+esc(date(e.date))+
-    '</td><td>'+esc(fmt(e.place?("#"+fmt(e.place)+(e.field?" / "+fmt(e.field):"")):null))+
-    '</td><td>'+esc(record(e.published))+'</td><td>'+esc(e.source)+(e.sourceUrls||[]).filter(url=>url!==e.url).map(url=>" · "+link("Additional results",url)).join("")+(e.premierUrl && e.premierUrl!==e.roundUrl?" · "+link("Tournament results",e.premierUrl):"")+(e.roundUrl?" · "+link("Round results",e.roundUrl):e.roundSource?" · "+esc(e.roundSource):"")+
-    '</td></tr>').join("");
-  const entryLists=(p.registrations||[]).map(r=>"<li>"+link(r.title,r.url)+" · "+esc(r.date)+"</li>").join("");
-  const refs=(p.references||[]).map(r=>'<li>'+link(r.label,r.url)+'</li>').join("");
-  $("source-content").innerHTML=(p.riotId?note("These tournament results match the name "+p.riotId+". Account ownership hasn’t been verified."):note(p.archive?"These results use the player name listed by each organizer.":"These results come from the tournaments you added."))+
-    '<div class="table-wrap"><table class="detail-table"><thead><tr><th>Tournament</th><th>Date</th><th>Finish</th><th>Published W–L–D</th><th>Sources</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-    (refs?'<ul class="source-list">'+refs+'</ul>':"")+(entryLists?"<h3>Registrations</h3><p>These tournaments have you on the entry list. Your season totals count tournaments with a result.</p><ul>"+entryLists+"</ul>":"");
-}
-
 const selectedImports=()=>[...imports.values()].filter(e=>e.select.value);
 function updateYear(){
   const previous=$("year").value;
@@ -1649,16 +1635,18 @@ function badgeStyle(tag) {
   return {...style,label,compact:style.compact || label,ink:style.ink || "#fff"};
 }
 
-function drawSeasonCard(p,s,art,emblem,wide) {
+const seasonCardSizes={"9x16":[1080,1920],"7x8":[1120,1280]};
+
+function drawSeasonCard(p,s,art,emblem,format) {
+  const compact=format==="7x8";
   const canvas=document.createElement("canvas");
-  canvas.width=wide?1200:1080;
-  canvas.height=wide?900:1920;
+  [canvas.width,canvas.height]=seasonCardSizes[format];
   const ctx=canvas.getContext("2d"), w=1000, h=canvas.height*w/canvas.width;
   ctx.scale(canvas.width/w,canvas.width/w);
   ctx.imageSmoothingQuality="high";
   ctx.textBaseline="top";
-  const unit=wide?8:12, pad=unit*(wide?6:5), span=w-2*pad;
-  const metaSize=wide?22:32, headerY=4*unit;
+  const unit=compact?10:12, pad=unit*5, span=w-2*pad;
+  const metaSize=compact?27:32, headerY=4*unit;
   const corner=28;
   const paper="#fff8e9", gold="#ffcf89", muted="#c4cbd0", base="#071421";
   const serif="Cinzel, Georgia, serif", sans="Barlow, Arial, sans-serif";
@@ -1690,7 +1678,7 @@ function drawSeasonCard(p,s,art,emblem,wide) {
     ctx.drawImage(img,x+(width-dw)*focus[0],y+(height-dh)*focus[1],dw,dh);
     ctx.restore();
   }
-  const artEnd=wide?532:1190;
+  const artEnd=compact?800:1190;
   ctx.save();
   ctx.beginPath(); ctx.roundRect(0,0,w,h,corner); ctx.clip();
   fill(0,0,w,h,base);
@@ -1701,20 +1689,20 @@ function drawSeasonCard(p,s,art,emblem,wide) {
   }
   // Fade all the way to the same ink as the lower card before the crop ends.
   fill(0,0,w,artEnd,gradient(0,0,0,artEnd,[
-    [0,"rgba(7,20,33,0)"],[wide ? .22 : .43,"rgba(7,20,33,0)"],
-    [wide ? .48 : .68,"rgba(7,20,33,.68)"],[.80,"rgba(7,20,33,.89)"],
+    [0,"rgba(7,20,33,0)"],[compact ? .33 : .43,"rgba(7,20,33,0)"],
+    [compact ? .6 : .68,"rgba(7,20,33,.68)"],[.80,"rgba(7,20,33,.89)"],
     [.95,"rgba(7,20,33,.98)"],[1,base]
   ]));
-  const topEnd=wide?155:248;
+  const topEnd=compact?195:248;
   fill(0,0,w,topEnd,gradient(0,0,0,topEnd,[
     [0,"rgba(9,13,22,.84)"],[.48,"rgba(9,13,22,.73)"],[.65,"rgba(9,13,22,.67)"],
     [.84,"rgba(9,13,22,.25)"],[1,"rgba(9,13,22,0)"]
   ]));
-  const editionSize=wide?35:48;
+  const editionSize=compact?42:48;
   text("Riftbound Wrapped "+p.year,pad,headerY,span,editionSize,paper,600,"left",serif);
   if (p.premierOnly) text("Premier",pad,headerY+editionSize+unit,span,metaSize,gold);
 
-  const tagFont=wide?24:34, tagH=tagFont+2.5*unit, gap=unit, inset=2*unit;
+  const tagFont=compact?29:34, tagH=tagFont+2.5*unit, gap=unit, inset=2*unit;
   font(tagFont,700);
   const badges=s.tags.map(tag=>{
     const style=badgeStyle(tag);
@@ -1733,18 +1721,18 @@ function drawSeasonCard(p,s,art,emblem,wide) {
     rowWidth-=badge.saving;
   }
 
-  const finish=p.honors.bestMajor || (wide?p.placements[0]:null);
-  const resultSize=wide?39:58;
+  const finish=p.honors.bestMajor || (compact?p.placements[0]:null);
+  const resultSize=compact?48:58;
   const finishH=finish?resultSize+unit+metaSize:metaSize;
   const footerH=badges.length?tagH:metaSize;
   const tagY=h-headerY-footerH;
-  const sectionGap=wide?2.5*unit:4*unit;
+  const sectionGap=compact?2.8*unit:4*unit;
   const finishY=tagY-sectionGap-finishH;
-  const panelBottom=finishY-sectionGap, panelH=wide?183:306, panelY=panelBottom-panelH;
+  const panelBottom=finishY-sectionGap, panelH=compact?238:306, panelY=panelBottom-panelH;
 
   // Keep the byline together at the foot of the illustration, including for long aliases.
-  const nameSize=fittedSize(p.name,span,wide?64:96,600,serif);
-  const subtitleSize=fittedSize(s.title,span,Math.min(wide?34:52,nameSize),600,serif);
+  const nameSize=fittedSize(p.name,span,compact?80:96,600,serif);
+  const subtitleSize=fittedSize(s.title,span,Math.min(compact?42:52,nameSize),600,serif);
   const subtitleY=panelY-2*unit-subtitleSize, nameY=subtitleY-unit/2-nameSize;
   text(p.name,pad,nameY,span,nameSize,paper,600,"left",serif);
   text(s.title,pad,subtitleY,span,subtitleSize,gold,600,"left",serif);
@@ -1752,21 +1740,21 @@ function drawSeasonCard(p,s,art,emblem,wide) {
   const dividerX=pad+span*.39, gutter=span*.045;
   const rankW=dividerX-gutter-pad, rankX=pad+rankW/2;
   const rateX=dividerX+gutter, rateW=w-pad-rateX;
-  const rule="#a094714f", padding=wide?12:23;
-  const labelSize=wide?24:32, labelY=panelY+padding, bodyY=labelY+labelSize+unit;
+  const rule="#a094714f", padding=compact?16:23;
+  const labelSize=compact?28:32, labelY=panelY+padding, bodyY=labelY+labelSize+unit;
   fill(pad,panelY,span,2,rule);
   fill(pad,panelBottom,span,2,rule);
   fill(dividerX-1,labelY,2,panelH-2*padding,rule);
   text("WRAPPED RANK",rankX,labelY,rankW,labelSize,gold,600,"center",sans);
   text("MATCH WIN RATE",rateX,labelY,rateW,labelSize,gold,600,"left",sans);
-  const rankSize=wide?34:50, rankY=panelBottom-padding-rankSize;
+  const rankSize=compact?42:50, rankY=panelBottom-padding-rankSize;
   if (emblem) imageBox(emblem,pad,bodyY,rankW,rankY-unit-bodyY);
   text(s.rank,rankX,emblem?rankY:(bodyY+rankY)/2,rankW,rankSize,paper,600,"center",serif);
-  const rateSize=text(s.hasRate?s.rate:"—",rateX,bodyY,rateW,wide?69:118,paper,600,"left",serif);
-  const recordSize=wide?26:38, recordY=bodyY+rateSize+unit/2;
+  const rateSize=text(s.hasRate?s.rate:"—",rateX,bodyY,rateW,compact?88:118,paper,600,"left",serif);
+  const recordSize=compact?32:38, recordY=bodyY+rateSize+unit/2;
   if (s.hasRate) {
     text(record(s.scorecard)+" W–L–D",rateX,recordY,rateW,recordSize,paper,400,"left",sans);
-    const barY=recordY+recordSize+unit, barH=wide?6:9;
+    const barY=recordY+recordSize+unit, barH=compact?7:9;
     let x=rateX;
     for (const [result,color] of [["W","#6cdfc4"],["L","#ff8a80"],["D","#b3bce0"]]) {
       const end=x+rateW*s.scorecard[result]/s.scorecard.sample;
@@ -1844,7 +1832,7 @@ function drawSeasonCard(p,s,art,emblem,wide) {
 
 "use strict";
 
-// The preview, download and native share all use the same rendered pixels.
+// The preview and download use the same PNG.
 async function socialImage(src) {
   if (!src) return null;
   const image=new Image();
@@ -1861,137 +1849,85 @@ function setSocialSeason(player,summary) {
   for (const card of Object.values(socialSeason?.formats || {})) {
     if (card.url) URL.revokeObjectURL(card.url);
   }
-  socialSeason={player,summary,formats:{portrait:{},x:{}}};
-  for (const format of ["portrait","x"]) {
-    const image=$(format+"-card-image");
-    image.hidden=true;
-    image.removeAttribute("src");
-    image.alt="";
-  }
-  $("x-card-actions").hidden=$("x-card-help").hidden=true;
-  $("share").removeAttribute("href");
-  $("x-download").removeAttribute("href");
-  $("x-post").removeAttribute("href");
-  $("x-share-status").textContent="";
-  $("x-native").disabled=false;
+  socialSeason={player,summary,formats:{"9x16":{},"7x8":{}}};
   updateCardFormat();
 }
 
+function selectedCardFormat() {
+  return document.querySelector('input[name="card-format"]:checked').value;
+}
+
 function updateCardFormat() {
-  const wide=document.querySelector('input[name="card-format"]:checked').value==="x";
-  $("season-card").hidden=wide;
-  $("share").hidden=wide || !socialSeason?.formats.portrait.url;
-  $("x-card-panel").hidden=!wide;
-  $("x-download").hidden=!wide || !socialSeason?.formats.x.url;
-  if (!$("season-link").hidden) {
+  if (!socialSeason) return;
+  const format=selectedCardFormat();
+  if (socialSeason.player.key!=="import" && /^https?:$/.test(location.protocol)) {
     const url=new URL(location.href);
-    if (wide) url.searchParams.set("card","4x3");
+    if (format==="7x8") url.searchParams.set("card",format);
     else url.searchParams.delete("card");
-    if (location.href!==url.href) history.replaceState(null,"",url);
-    $("season-link").href=url.href;
+    if (url.href!==location.href) history.replaceState(null,"",url);
   }
-  prepareSocialCard(wide?"x":"portrait");
+  const card=socialSeason.formats[format];
+  renderCardPreview(format,card);
+  if (!card.url && !card.preparing && !card.failed) prepareSocialCard(format);
 }
 
-function publicSeasonUrl(player) {
-  if (player.key==="import") return "";
-  const url=new URL("https://jdmetal.github.io/riftbound-wrapped/");
-  url.searchParams.set(player.archive?"archive":"player",player.key);
-  if (player.premierOnly) url.searchParams.set("scope","premier");
-  url.searchParams.set("card","4x3");
-  return url.href;
+function renderCardPreview(format,card) {
+  const image=$("card-image"), download=$("card-download"), loading=$("card-loading");
+  const [width,height]=seasonCardSizes[format];
+  $("season-card").dataset.format=format;
+  image.width=width; image.height=height;
+  image.hidden=download.hidden=!card.url;
+  loading.hidden=Boolean(card.url);
+  $("card-retry").hidden=!card.failed;
+  loading.firstElementChild.textContent=card.failed?"Your card couldn’t load.":"Preparing your card…";
+  if (card.url) {
+    image.alt=cardDescription(socialSeason.player,socialSeason.summary,format==="7x8");
+    image.src=download.href=card.url;
+    download.download=seasonPngName(socialSeason.player,format==="7x8"?"-7x8":"");
+  } else {
+    image.alt="";
+    image.removeAttribute("src");
+    download.removeAttribute("href");
+  }
 }
 
-function socialShareData(season) {
-  const data={files:[season.file],text:[season.caption,season.link].filter(Boolean).join(" ")};
-  return navigator.canShare(data)?data:{files:data.files};
-}
-function supportsImageShare(file) {
-  try { return !!(file && navigator.share && navigator.canShare?.({files:[file]})); }
-  catch { return false; }
-}
-
-function cardDescription(player,s,wide) {
-  const finish=player.honors.bestMajor || (wide?player.placements[0]:null);
+function cardDescription(player,s,compact) {
+  const finish=player.honors.bestMajor || (compact?player.placements[0]:null);
   return ["Riftbound Wrapped "+player.year+(player.premierOnly?" · Premier season":""),player.name+", "+s.title,
     "Wrapped Rank: "+s.rank,s.hasRate?"Match Win Rate: "+s.rate+", "+s.scoreLabel:"Match Win Rate unavailable",
     finish?finishText(finish)+" at "+finish.title:"No regional finish listed",...s.tags.map(t=>t.label)].join(". ")+".";
 }
 
 async function prepareSocialCard(format) {
-  const state=socialSeason, card=state?.formats[format];
-  if (!card || card.url || card.preparing) return;
+  const state=socialSeason, card=state.formats[format], {player,summary:s}=state;
   card.preparing=true;
-  const wide=format==="x", loading=$(format+"-card-loading"), retry=$(format+"-card-retry");
-  const download=wide?$("x-download"):$("share");
-  loading.hidden=false; retry.hidden=true;
-  loading.firstElementChild.textContent="Preparing your card…";
-  const {player,summary:s}=state;
   try {
     const [art,emblem]=await Promise.all([socialImage(s.illustration?.src),socialImage(s.emblem),
       document.fonts.load("600 32px Cinzel").catch(()=>[]),document.fonts.load("400 32px Barlow").catch(()=>[])]);
     if (state!==socialSeason) return;
-    const canvas=drawSeasonCard(player,s,art,emblem,wide);
+    const canvas=drawSeasonCard(player,s,art,emblem,format);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
     if (!blob) throw new Error("Could not encode the season card");
     if (state!==socialSeason) return;
-    const filename=seasonPngName(player,wide?"-4x3":"");
     card.url=URL.createObjectURL(blob);
-    const image=$(format+"-card-image");
-    image.alt=cardDescription(player,s,wide);
-    image.src=card.url; image.hidden=false;
-    loading.hidden=true;
-    download.href=card.url; download.download=filename;
-    download.hidden=(wide?$("x-card-panel"):$("season-card")).hidden;
-    if (wide) {
-      const name=Array.from(player.name);
-      const byline=name.length>45?name.slice(0,44).join("")+"…":player.name;
-      state.caption=byline+"’s "+player.year+" Riftbound Wrapped"+(player.premierOnly?" (Premier)":"")+"\n"+s.title+" · "+s.rank+(s.hasRate?" · "+s.rate+" win rate":"");
-      state.link=publicSeasonUrl(player);
-      const intent=new URL("https://x.com/intent/tweet");
-      intent.searchParams.set("text",state.caption);
-      if (state.link) intent.searchParams.set("url",state.link);
-      $("x-post").href=intent.href;
-      $("x-card-actions").hidden=$("x-card-help").hidden=false;
-      if (typeof File!=="undefined") state.file=new File([blob],filename,{type:"image/png"});
-      $("x-native").hidden=!supportsImageShare(state.file);
-    }
-  } catch (error) {
-    if (state!==socialSeason) return;
-    loading.firstElementChild.textContent="Your card couldn’t load.";
-    retry.hidden=false;
-  } finally { card.preparing=false; }
+  } catch {
+    card.failed=true;
+  } finally {
+    card.preparing=false;
+    if (state===socialSeason && selectedCardFormat()===format) renderCardPreview(format,card);
+  }
 }
 
 document.querySelector(".card-formats").addEventListener("change",updateCardFormat);
-for (const format of ["portrait","x"]) $(format+"-card-retry").onclick=()=>prepareSocialCard(format);
-$("x-post").onclick=()=>{ $("x-download").click(); };
-$("x-native").onclick=async()=>{
-  const state=socialSeason;
-  if (!state?.file) return;
-  $("x-native").disabled=true;
-  $("x-share-status").textContent="Choose X in your device’s share menu.";
-  try {
-    await navigator.share(socialShareData(state));
-    if (state===socialSeason) $("x-share-status").textContent="";
-  } catch (error) {
-    if (state===socialSeason) $("x-share-status").textContent=error.name==="AbortError"?"":"Use Post on X to download the card and open a draft.";
-  } finally { if (state===socialSeason) $("x-native").disabled=false; }
+$("card-retry").onclick=()=>{
+  socialSeason.formats[selectedCardFormat()].failed=false;
+  updateCardFormat();
 };
 
 "use strict";
 
 let chapters = [];
 let statsProfile;
-function stamp(p) {
-  const value = p.refreshedAt || (p.sample ? "2026-12-02" : null);
-  return value ? new Date(value).toLocaleDateString("en-US",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}) : "";
-}
-function coverage(p) {
-  const updated=stamp(p),period=seasonPeriod(p);
-  if (p.stale) return period+" · Saved results"+(updated?" from "+updated:"");
-  return updated?period+" · "+(p.sample || p.archive?"Updated ":"Imported ")+updated:period;
-}
 function seasonPeriod(p) {
   const from=p.days[0],to=lastOf(p.days);
   return (from===to?date(from):date(from)+" – "+date(to))+", "+p.year;
@@ -2101,10 +2037,6 @@ function switchProfile(key, requestedScope, openStory=true, prepared) {
   if(premier&&key!=="import")url.searchParams.set("scope","premier");
   if(key!=="import")url.searchParams.set(data.archive?"archive":"player",key);
   try { history.replaceState(null,"",url); } catch {}
-  const hosted=key!=="import" && /^https?:$/.test(location.protocol);
-  $("copy-season").hidden=$("season-link").hidden=!hosted;
-  $("season-link").href=location.href;
-  $("copy-season").textContent="Copy link";
   setView(!openStory);
   showChapter(0);
 }
@@ -2116,31 +2048,10 @@ function showStats() {
   statsProfile=profile;
   chapters=makeCards(profile);
   setSocialSeason(profile,portraitSummary(profile));
-  $("snapshot-info").textContent=coverage(profile);
-  $("collection-count").textContent=profile.name+" · "+profile.year;
+  renderStatsTags(profile.honors.tags);
   $("collection").innerHTML=chapters.map((c,i)=>'<button class="metric" data-stat="'+i+'"><span>'+esc(c.name)+'</span><strong>'+esc(c.figure)+'</strong><small>'+esc(c.unit)+'</small></button>').join("");
-  $("source-count").textContent=profile.events.length;
-  $("source-content").replaceChildren();
-  $("story-methods").replaceChildren();
-  renderOpenEvidence();
   window.scrollTo(0,0);
 }
-function renderOpenEvidence() {
-  const methods=$("story-methods"), sources=$("source-content");
-  if (methods.parentElement.open && !methods.hasChildNodes()) {
-    methods.innerHTML=cards.map(c=>
-      "<details><summary>"+esc(c.kicker)+"</summary>"+c.method.split("\n\n").map(part=>"<p>"+esc(part)+"</p>").join("")+c.evidence()+"</details>"
-    ).join("");
-  }
-  if ($("evidence").open && !sources.hasChildNodes()) {
-    renderSources();
-    sources.insertAdjacentHTML("beforeend",profile.events.filter(e=>e.matches.length).map(e=>
-      '<details><summary>'+esc(e.title)+' · '+esc(date(e.date))+' · '+pluralCount(e.matches.length,"round")+'</summary>'+table(["Round","Stage","Opponent","Result","Game score"],e.matches.map(m=>[roundName(m),m.phase,m.rival,outcomes[m.result],matchScore(m)]))+'</details>'
-    ).join(""));
-  }
-}
-$("evidence").addEventListener("toggle", renderOpenEvidence);
-$("story-methods").parentElement.addEventListener("toggle", renderOpenEvidence);
 function setView(all){
   const dialog=$("story-dialog");
   if (all) {
@@ -2204,16 +2115,56 @@ function metricChapter(c) {
     '<span>'+esc(c.unit)+'</span></div>'+(c.field||"")+'</div></div>'+
     '<div class="chapter-copy">'+(chartFirst?"":visual)+'<p class="story-context">'+esc(c.context)+'</p></div>';
 }
+function seasonTagItem(t,index) {
+  const style=badgeStyle(t);
+  const variants=style.compact!==style.label?' data-full="'+esc(style.label)+'" data-compact="'+esc(style.compact)+'"'+(t.kind==="legend-main"?' data-main':''):"";
+  const path=badgeIcons[style.icon] || (style.shine?"M9 1 Q10 8 17 9 Q10 10 9 17 Q8 10 1 9 Q8 8 9 1 Z":"");
+  const icon=path?'<svg aria-hidden="true" viewBox="0 0 18 18"><path fill="currentColor" fill-rule="evenodd" d="'+path+'"/></svg>':"";
+  const colors=' style="--tag-fill:linear-gradient(110deg,'+style.colors.join(",")+');--tag-ink:'+style.ink+'"';
+  const label=esc(t.label), content=icon+'<span class="fit-name"'+variants+'>'+esc(style.label)+'</span>';
+  if (index===undefined) return '<li title="'+label+'" aria-label="'+label+'"'+colors+'>'+content+'</li>';
+  const id="tag-meaning-"+index;
+  return '<li'+colors+'><button type="button" aria-label="'+label+'" aria-describedby="'+id+'"><span class="tag-pill">'+content+
+    '</span></button><span class="tag-tip" id="'+id+'" role="tooltip" hidden>'+esc(t.reason)+'</span></li>';
+}
+
+const statsTags=$("stats-tags");
+let openTag, pinnedTag;
+function showTagMeaning(item) {
+  if (openTag) openTag.querySelector(".tag-tip").hidden=true;
+  openTag=item;
+  if (!item) { pinnedTag=null; return; }
+  statsTags.style.setProperty("--tip-start",item.offsetLeft+"px");
+  item.querySelector(".tag-tip").hidden=false;
+}
+function renderStatsTags(tags) {
+  showTagMeaning(null);
+  statsTags.innerHTML=tags.map((tag,i)=>seasonTagItem(tag,i)).join("");
+  statsTags.hidden=!tags.length;
+  for (const item of statsTags.children) {
+    const button=item.querySelector("button");
+    item.onpointermove=e=>{ if (e.pointerType==="mouse" && openTag!==item) showTagMeaning(item); };
+    item.onpointerleave=e=>{
+      if (e.pointerType==="mouse" && openTag===item && !item.contains(document.activeElement)) showTagMeaning(null);
+    };
+    button.onfocus=()=>showTagMeaning(item);
+    button.onblur=()=>{ if (openTag===item) showTagMeaning(null); };
+    button.onclick=()=>{
+      if (pinnedTag===item && openTag===item) showTagMeaning(null);
+      else { showTagMeaning(item); pinnedTag=item; }
+    };
+  }
+  fitNames(statsTags);
+}
+document.addEventListener("pointerdown",e=>{ if (openTag && !openTag.contains(e.target)) showTagMeaning(null); });
+document.addEventListener("keydown",e=>{ if (openTag && e.key==="Escape") showTagMeaning(null); });
+new ResizeObserver(()=>fitNames(statsTags)).observe(statsTags);
+document.fonts.addEventListener("loadingdone",()=>fitNames(statsTags));
+
 function closingPortrait(s){
   const bands=["W","L","D"].filter(r=>s.scorecard[r]>0).map(r=>'<i data-result="'+r+'" style="flex:'+s.scorecard[r]+'"></i>').join("");
   const emblem=s.emblem?'<img class="rank-emblem" alt="" src="'+s.emblem+'">':"";
-  const tags=s.tags.map(t=>{
-    const style=badgeStyle(t);
-    const variants=style.compact!==style.label?' data-full="'+esc(style.label)+'" data-compact="'+esc(style.compact)+'"'+(t.kind==="legend-main"?' data-main':''):"";
-    const path=badgeIcons[style.icon] || (style.shine?"M9 1 Q10 8 17 9 Q10 10 9 17 Q8 10 1 9 Q8 8 9 1 Z":"");
-    const icon=path?'<svg aria-hidden="true" viewBox="0 0 18 18"><path fill="currentColor" fill-rule="evenodd" d="'+path+'"/></svg>':"";
-    return '<li title="'+esc(t.label)+'" aria-label="'+esc(t.label)+'" style="--tag-fill:linear-gradient(110deg,'+style.colors.join(",")+');--tag-ink:'+style.ink+'">'+icon+'<span class="fit-name"'+variants+'>'+esc(style.label)+'</span></li>';
-  }).join("");
+  const tags=s.tags.map(t=>seasonTagItem(t)).join("");
   return storyPortrait(s.legend?'<span>'+esc(s.legendLabel)+'</span><b class="fit-name">'+esc(s.legend)+'</b>':'')+'<div class="chapter-copy closer-copy"><div class="closing-honors">'+
     '<div class="closing-title"><p class="story-kicker">Season title</p><h2 id="chapter-title">'+esc(s.title)+'</h2></div>'+
     '<div class="closing-rank">'+emblem+'<strong>'+esc(s.rank)+'</strong></div></div>'+
@@ -2536,12 +2487,6 @@ $("story-dialog").addEventListener("close", () => {
 
 $("files").onchange=uploadFiles;
 $("generate").onclick=generateProfile;
-$("copy-season").onclick=e=>{
-  const b=e.currentTarget;
-  if(navigator.clipboard)navigator.clipboard.writeText(location.href).then(()=>b.textContent="Link copied",()=>window.prompt("Copy your season link",location.href));
-  else window.prompt("Copy your season link",location.href);
-};
-
 const reel=$("stage").closest(".reel");
 // The segmented progress bar is the chapter clock. Pausing it preserves the exact position.
 const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
@@ -2693,8 +2638,8 @@ document.addEventListener("keydown",event=>{
 installFinder();
 updatePlayers();
 const initialParams=new URLSearchParams(location.search);
-const openSocialCard=initialParams.get("card")==="4x3" && (initialParams.has("player") || initialParams.has("archive"));
-if (openSocialCard) document.querySelector('.card-formats input[value="x"]').checked=true;
+const openSocialCard=["7x8","4x3"].includes(initialParams.get("card")) && (initialParams.has("player") || initialParams.has("archive"));
+if (openSocialCard) document.querySelector('.card-formats input[value="7x8"]').checked=true;
 if(initialParams.has("archive")){
   $("search-dialog").showModal();
   openArchive(initialParams.get("archive"),!openSocialCard).finally(()=>{if($("reader").hidden && !$("story-dialog").open)initializeLanding();});
