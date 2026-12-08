@@ -357,12 +357,14 @@ function seasonTitle(p, majors, topFinishes, championships) {
   return ["The First Spark","Your season includes "+p.events.length+" "+(p.events.length===1?"tournament.":"tournaments.")];
 }
 
-function seasonTags(solo, majors, championships, topFinishes) {
+function seasonTags(solo, majors, championships, topFinishes, mirrors) {
   const tags=[];
   const add=(kind,label,reason,events,extra)=>tags.push({kind,label,reason,events,...extra});
+  const rcWins=topFinishes.filter(e=>e.place===1 && majorKind(e)==="RC");
+  if(rcWins.length)add("rc-winner","RC champion","You finished first at a Regional Championship main event.",rcWins);
   const wins=topFinishes.filter(e=>e.place===1 && majorKind(e)==="RQ");
   if(wins.length)add("rq-winner","RQ winner","You finished first at a Regional Qualifier main event.",wins);
-  if(championships.length){
+  if(championships.length && !rcWins.length){
     add("rc-competitor","Regional Championship competitor","You played in a Regional Championship main event.",championships);
   }
   const known=solo.filter(e=>asText(e.deck?.name));
@@ -379,9 +381,22 @@ function seasonTags(solo, majors, championships, topFinishes) {
   }
   const topEights=topFinishes.filter(e=>e.place<=8);
   if(topEights.length>=2)add("top-eight","Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
+  else if(topEights[0]?.place===2)add("regional-finalist","Regional runner-up","You finished second at a Regional Qualifier or Regional Championship.",topEights);
+  else if(topEights[0]?.place>2)add("regional-top-eight","Regional Top 8","You finished third through eighth at a Regional Qualifier or Regional Championship.",topEights);
+  const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));
+  const localWins=locals.filter(e=>e.place===1 && (!e.field || e.field>1));
+  if(localWins.length)add("local-champion","Local champion","You finished first at a local solo tournament.",localWins);
+  const mirrorWins=mirrors.filter(m=>m.result==="W" && !m.event.registrationOnly);
+  if(mirrorWins.length>=3)add("mirror-breaker","Mirror breaker","You won "+mirrorWins.length+" recorded matches in which both players used the same Legend.",[...new Set(mirrorWins.map(m=>m.event))]);
+  const winRuns=solo.filter(e=>streak(e.matches,m=>m.result==="W").length>=5);
+  if(winRuns.length)add("win-streak","Win streak","You won at least five consecutive rounds in one phase of a solo tournament.",winRuns);
+  const cities=groups(solo,e=>{
+    const city=asText(e.city);
+    return city && !/^(?:online|remote|unknown|n\/a)$/i.test(city)?city.normalize("NFKC").toLowerCase():null;
+  });
+  if(cities.length>=3)add("on-tour","On tour","You recorded solo results in "+cities.length+" different cities.",cities.map(g=>g.items[0]));
   const qualifiers=majors.filter(e=>majorKind(e)==="RQ");
   if(qualifiers.length>=3)add("rq-regular","RQ regular","You played in "+qualifiers.length+" Regional Qualifier main events.",qualifiers);
-  const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));
   if(locals.length>=3)add("local","Local regular","You played in "+locals.length+" local tournaments, counting Nexus Nights, Summoner Skirmishes and events listed as local.",locals);
   if(qualifiers.length && qualifiers.length<3 && !championships.length && !wins.length){
     add("rq-competitor","RQ competitor","You played in a Regional Qualifier main event.",qualifiers);
@@ -418,7 +433,7 @@ function seasonHonors(p) {
     "You earned "+rank+" with "+score+" of 100 Wrapped points. Your match results earned "+winPoints.toFixed(1)+"/34, solo tournament appearances "+activityPoints.toFixed(1)+
     "/12, longest winning streak "+streakPoints+"/6 and best three regional finishes "+majorPoints.toFixed(1)+
     "/48. The highest ranks also require finishes at separate Regional Qualifiers or Championships. Master needs one Top 64, Grandmaster two Top 32s, and Challenger two Top 8s.";
-  return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops),bestMajor:finishes[0]||null,majorEvents,championships,
+  return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops,p.mirrors),bestMajor:finishes[0]||null,majorEvents,championships,
     streak:p.streak,scorecard,rqTop64:tops.filter(e=>majorKind(e)==="RQ")};
 }
 

@@ -229,12 +229,14 @@ function seasonTitle(p, majors, topFinishes, championships) {
   return ["The First Spark","Your season includes "+p.events.length+" "+(p.events.length===1?"tournament.":"tournaments.")];
 }
 
-function seasonTags(solo, majors, championships, topFinishes) {
+function seasonTags(solo, majors, championships, topFinishes, mirrors) {
   const tags=[];
   const add=(kind,label,reason,events,extra)=>tags.push({kind,label,reason,events,...extra});
+  const rcWins=topFinishes.filter(e=>e.place===1 && majorKind(e)==="RC");
+  if(rcWins.length)add("rc-winner","RC champion","You finished first at a Regional Championship main event.",rcWins);
   const wins=topFinishes.filter(e=>e.place===1 && majorKind(e)==="RQ");
   if(wins.length)add("rq-winner","RQ winner","You finished first at a Regional Qualifier main event.",wins);
-  if(championships.length){
+  if(championships.length && !rcWins.length){
     add("rc-competitor","Regional Championship competitor","You played in a Regional Championship main event.",championships);
   }
   const known=solo.filter(e=>asText(e.deck?.name));
@@ -251,9 +253,22 @@ function seasonTags(solo, majors, championships, topFinishes) {
   }
   const topEights=topFinishes.filter(e=>e.place<=8);
   if(topEights.length>=2)add("top-eight","Repeat major Top 8","You made the Top 8 at "+topEights.length+" separate Regional Qualifiers or Championships.",topEights);
+  else if(topEights[0]?.place===2)add("regional-finalist","Regional runner-up","You finished second at a Regional Qualifier or Regional Championship.",topEights);
+  else if(topEights[0]?.place>2)add("regional-top-eight","Regional Top 8","You finished third through eighth at a Regional Qualifier or Regional Championship.",topEights);
+  const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));
+  const localWins=locals.filter(e=>e.place===1 && (!e.field || e.field>1));
+  if(localWins.length)add("local-champion","Local champion","You finished first at a local solo tournament.",localWins);
+  const mirrorWins=mirrors.filter(m=>m.result==="W" && !m.event.registrationOnly);
+  if(mirrorWins.length>=3)add("mirror-breaker","Mirror breaker","You won "+mirrorWins.length+" recorded matches in which both players used the same Legend.",[...new Set(mirrorWins.map(m=>m.event))]);
+  const winRuns=solo.filter(e=>streak(e.matches,m=>m.result==="W").length>=5);
+  if(winRuns.length)add("win-streak","Win streak","You won at least five consecutive rounds in one phase of a solo tournament.",winRuns);
+  const cities=groups(solo,e=>{
+    const city=asText(e.city);
+    return city && !/^(?:online|remote|unknown|n\/a)$/i.test(city)?city.normalize("NFKC").toLowerCase():null;
+  });
+  if(cities.length>=3)add("on-tour","On tour","You recorded solo results in "+cities.length+" different cities.",cities.map(g=>g.items[0]));
   const qualifiers=majors.filter(e=>majorKind(e)==="RQ");
   if(qualifiers.length>=3)add("rq-regular","RQ regular","You played in "+qualifiers.length+" Regional Qualifier main events.",qualifiers);
-  const locals=solo.filter(e=>/^(Nexus Night|Summoner Skirmish|Local Event)$/i.test((e.category||"").trim()));
   if(locals.length>=3)add("local","Local regular","You played in "+locals.length+" local tournaments, counting Nexus Nights, Summoner Skirmishes and events listed as local.",locals);
   if(qualifiers.length && qualifiers.length<3 && !championships.length && !wins.length){
     add("rq-competitor","RQ competitor","You played in a Regional Qualifier main event.",qualifiers);
@@ -290,7 +305,7 @@ function seasonHonors(p) {
     "You earned "+rank+" with "+score+" of 100 Wrapped points. Your match results earned "+winPoints.toFixed(1)+"/34, solo tournament appearances "+activityPoints.toFixed(1)+
     "/12, longest winning streak "+streakPoints+"/6 and best three regional finishes "+majorPoints.toFixed(1)+
     "/48. The highest ranks also require finishes at separate Regional Qualifiers or Championships. Master needs one Top 64, Grandmaster two Top 32s, and Challenger two Top 8s.";
-  return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops),bestMajor:finishes[0]||null,majorEvents,championships,
+  return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops,p.mirrors),bestMajor:finishes[0]||null,majorEvents,championships,
     streak:p.streak,scorecard,rqTop64:tops.filter(e=>majorKind(e)==="RQ")};
 }
 
@@ -1599,20 +1614,37 @@ function legendDomains(name,reported) {
   return cardLibrary.backdrops[key]?.domains || reported || [];
 }
 
+const badgeStyles={
+  "rq-winner":{colors:["#bf8126","#f5c46b","#fff2b7","#e0a544","#f3ce79"],ink:"#39240a",shine:true},
+  "rc-competitor":{label:"RC competitor",compact:"RC player",colors:["#79a8cc","#b9e8f4","#eefbff","#b5bee8","#cfdefa"],ink:"#172a40",shine:true},
+  "rc-winner":{colors:["#8ea2da","#e3d6ff","#fff4d0","#a7d6e8"],ink:"#242344",icon:"crown"},
+  "regional-finalist":{compact:"Runner-up",colors:["#adbac8","#e2e8ee","#b6c4d2"],ink:"#202d3f",icon:"podium"},
+  "regional-top-eight":{compact:"Top 8",colors:["#854a2d","#5a3223"],icon:"podium"},
+  "local-champion":{compact:"Local champ",colors:["#793147","#582741"],icon:"crown"},
+  "mirror-breaker":{compact:"Mirror wins",colors:["#285063","#54446e"],icon:"mirror"},
+  "win-streak":{colors:["#8c3628","#663226"],icon:"flame"},
+  "on-tour":{colors:["#166470","#214868"],icon:"compass"},
+  "explorer":{compact:"Explorer",colors:["#533968","#462f6e"]},
+  "top-eight":{compact:"Repeat Top 8",colors:["#884550","#592d37"]},
+  "rq-regular":{colors:["#875329","#5c3926"]},
+  "local":{colors:["#206555","#204641"]},
+  "rq-competitor":{compact:"RQ player",colors:["#315f76","#2a435f"]}
+};
+const badgeIcons={
+  crown:"M1 4 L5.3 7.5 9 2 12.7 7.5 17 4 15 13 H3 Z M3 15 H15 V17 H3 Z",
+  podium:"M1 9 H5.5 V16 H1 Z M6.8 3 H11.2 V16 H6.8 Z M12.5 11 H17 V16 H12.5 Z",
+  mirror:"M6 2 11 9 6 16 1 9 Z M12 2 17 9 12 16 10.5 14 14 9 10.5 4 Z",
+  flame:"M10 1 Q11 6 14 8 Q15 6 15 5 Q20 13 13 16 Q15 12 10 9 Q10 12 7 14 Q6 15 7 17 Q0 15 3 9 Q4 7 6 6 Q5 9 7 9 Q11 6 10 1 Z",
+  compass:"M15.8 2.2 11.6 11.6 2.2 15.8 6.4 6.4 Z M7.2 7.2 4.8 13.2 10.8 10.8 Z"
+};
 function badgeStyle(tag) {
-  const tones={
-    "explorer":["#533968","#462f6e"], "top-eight":["#884550","#592d37"],
-    "rq-regular":["#875329","#5c3926"], "local":["#206555","#204641"],
-    "rq-competitor":["#315f76","#2a435f"]
-  };
-  if (tag.kind==="rq-winner") return {colors:["#bf8126","#f5c46b","#fff2b7","#e0a544","#f3ce79"],ink:"#39240a",shine:true};
-  if (tag.kind==="rc-competitor") return {colors:["#79a8cc","#b9e8f4","#eefbff","#b5bee8","#cfdefa"],ink:"#172a40",shine:true};
+  let style=badgeStyles[tag.kind] || {colors:["#464853","#313845"]};
   if (tag.kind==="legend-main") {
-    const domains=legendDomains(tag.legend,tag.domains);
-    const colors=domains.map(d=>domainColors[d]).filter(Boolean);
-    if (colors.length===2) return {colors,ink:"#fff"};
+    const colors=legendDomains(tag.legend,tag.domains).map(d=>domainColors[d]).filter(Boolean);
+    style={colors:colors.length===2?colors:style.colors,compact:"Legend main"};
   }
-  return {colors:tones[tag.kind] || ["#464853","#313845"],ink:"#fff"};
+  const label=style.label || tag.label;
+  return {...style,label,compact:style.compact || label,ink:style.ink || "#fff"};
 }
 
 function drawSeasonCard(p,s,art,emblem,wide) {
@@ -1681,27 +1713,28 @@ function drawSeasonCard(p,s,art,emblem,wide) {
   if (p.premierOnly) text("Premier",pad,headerY+editionSize+unit,span,metaSize,gold);
 
   const tagFont=wide?24:34, tagH=tagFont+2.5*unit, gap=unit, inset=2*unit;
+  font(tagFont,700);
   const badges=s.tags.map(tag=>{
     const style=badgeStyle(tag);
-    const label=tag.kind==="rc-competitor"?"RC competitor":tag.label;
-    font(tagFont,700);
-    const sparkleSpace=style.shine?tagFont:0;
-    const width=Math.min(span,Math.ceil(ctx.measureText(label).width)+2*inset+sparkleSpace);
-    return {style,label,width,sparkleSpace};
+    const markSpace=style.shine || style.icon?tagFont:0;
+    const full=Math.ceil(ctx.measureText(style.label).width);
+    const saving=full-Math.ceil(ctx.measureText(style.compact).width);
+    return {style,label:style.label,width:full+2*inset+markSpace,markSpace,saving,main:tag.kind==="legend-main"};
   });
-  const rowWidth=row=>row.reduce((sum,b)=>sum+b.width,0)+gap*Math.max(0,row.length-1);
-  const rows=badges.length?[badges]:[];
-  if (!wide && rowWidth(badges)>span) {
-    // Fill the first row first. If neither pair fits, shrink the narrower pair.
-    const firstPair=rowWidth(badges.slice(0,2));
-    const cut=badges.length===3 && (firstPair<=span || firstPair<=rowWidth(badges.slice(1)))?2:1;
-    rows.splice(0,1,badges.slice(0,cut),badges.slice(cut));
+  const gaps=gap*Math.max(0,badges.length-1);
+  let rowWidth=badges.reduce((sum,b)=>sum+b.width,gaps);
+  // Abbreviate without reordering. Keep the specific Legend's name whenever it fits.
+  for (const badge of badges.filter(b=>b.saving>0).sort((a,b)=>a.main-b.main || b.saving-a.saving)) {
+    if (rowWidth<=span) break;
+    badge.label=badge.style.compact;
+    badge.width-=badge.saving;
+    rowWidth-=badge.saving;
   }
 
   const finish=p.honors.bestMajor || (wide?p.placements[0]:null);
-  const titleOffset=metaSize+unit, titleSize=wide?32:46, fallbackSize=metaSize;
-  const finishH=finish?titleOffset+titleSize:fallbackSize;
-  const footerH=badges.length?rows.length*tagH+(rows.length-1)*gap:metaSize;
+  const resultSize=wide?39:58;
+  const finishH=finish?resultSize+unit+metaSize:metaSize;
+  const footerH=badges.length?tagH:metaSize;
   const tagY=h-headerY-footerH;
   const sectionGap=wide?2.5*unit:4*unit;
   const finishY=tagY-sectionGap-finishH;
@@ -1742,16 +1775,24 @@ function drawSeasonCard(p,s,art,emblem,wide) {
 
   if (finish) {
     const heading=p.honors.bestMajor?"Best regional finish":"Best solo finish";
-    text(heading+"  ·  "+finishText(finish),pad,finishY,span,metaSize,muted);
-    text(finish.title,pad,finishY+titleOffset,span,titleSize,paper,700);
-  } else text("No regional finish listed",pad,finishY,span,fallbackSize,muted);
+    const placing=finishText(finish);
+    font(metaSize,600,sans);
+    const captionW=Math.ceil(ctx.measureText(heading).width);
+    ctx.save(); ctx.textBaseline="middle";
+    const mid=finishY+resultSize/2, between=1.5*unit;
+    text(placing,pad,mid,span-captionW-between,resultSize,paper,600,"left",serif);
+    const captionX=pad+ctx.measureText(placing).width+between;
+    text(heading,captionX,mid,captionW,metaSize,gold,600,"left",sans);
+    ctx.restore();
+    text(finish.title,pad,finishY+resultSize+unit,span,metaSize,muted);
+  } else text("No regional finish listed",pad,finishY,span,metaSize,muted);
 
   function sparkle(x,y,r) {
     ctx.beginPath(); ctx.moveTo(x,y-r); ctx.quadraticCurveTo(x+r*.16,y-r*.15,x+r,y);
     ctx.quadraticCurveTo(x+r*.16,y+r*.15,x,y+r); ctx.quadraticCurveTo(x-r*.16,y+r*.15,x-r,y);
     ctx.quadraticCurveTo(x-r*.16,y-r*.15,x,y-r); ctx.fill();
   }
-  function drawBadge({style,label,sparkleSpace},x,y,tw) {
+  function drawBadge({style,label,markSpace},x,y,tw) {
     const ramp=style.colors.map((c,i)=>[i/(style.colors.length-1),c]);
     ctx.beginPath(); ctx.roundRect(x,y,tw,tagH,tagH/2);
     ctx.fillStyle=gradient(x,y+tagH,x+tw,y,ramp); ctx.fill();
@@ -1761,19 +1802,24 @@ function drawSeasonCard(p,s,art,emblem,wide) {
       sparkle(x+inset+tagFont*.34,y+tagH*.52,tagFont*.45);
       ctx.fillStyle="#fff"; sparkle(x+inset+tagFont*.34,y+tagH*.52,tagFont*.29);
       sparkle(x+inset+tagFont*.69,y+tagH*.31,tagFont*.18);
+    } else if (style.icon) {
+      ctx.save();
+      const size=tagFont*.79;
+      ctx.translate(x+inset,y+(tagH-size)/2); ctx.scale(size/18,size/18);
+      ctx.fillStyle=style.ink; ctx.fill(new Path2D(badgeIcons[style.icon]),"evenodd");
+      ctx.restore();
     }
-    text(label,x+inset+sparkleSpace,y+(tagH-tagFont)/2,tw-2*inset-sparkleSpace,tagFont,style.ink,700);
+    text(label,x+inset+markSpace,y+(tagH-tagFont)/2,tw-2*inset-markSpace,tagFont,style.ink,700);
   }
-  rows.forEach((row,i)=>{
-    const gaps=gap*(row.length-1), shrink=Math.min(1,(span-gaps)/(rowWidth(row)-gaps));
+  if (badges.length) {
+    const shrink=Math.min(1,(span-gaps)/(rowWidth-gaps));
     let x=pad;
-    for (const badge of row) {
+    for (const badge of badges) {
       const width=badge.width*shrink;
-      drawBadge(badge,x,tagY+i*(tagH+gap),width);
+      drawBadge(badge,x,tagY,width);
       x+=width+gap;
     }
-  });
-  if (!s.tags.length) text(s.period,pad,tagY,span,metaSize,muted,500);
+  } else text(s.period,pad,tagY,span,metaSize,muted,500);
   ctx.restore();
 
   // A continuous tinted rim with two short reflections, baked into the PNG.
@@ -2166,14 +2212,20 @@ function metricChapter(c) {
 function closingPortrait(s){
   const bands=["W","L","D"].filter(r=>s.scorecard[r]>0).map(r=>'<i data-result="'+r+'" style="flex:'+s.scorecard[r]+'"></i>').join("");
   const emblem=s.emblem?'<img class="rank-emblem" alt="" src="'+s.emblem+'">':"";
-  const tags=s.tags.map(t=>'<li>'+esc(t.label)+'</li>').join("");
+  const tags=s.tags.map(t=>{
+    const style=badgeStyle(t);
+    const variants=style.compact!==style.label?' data-full="'+esc(style.label)+'" data-compact="'+esc(style.compact)+'"'+(t.kind==="legend-main"?' data-main':''):"";
+    const path=badgeIcons[style.icon] || (style.shine?"M9 1 Q10 8 17 9 Q10 10 9 17 Q8 10 1 9 Q8 8 9 1 Z":"");
+    const icon=path?'<svg aria-hidden="true" viewBox="0 0 18 18"><path fill="currentColor" fill-rule="evenodd" d="'+path+'"/></svg>':"";
+    return '<li title="'+esc(t.label)+'" aria-label="'+esc(t.label)+'" style="--tag-fill:linear-gradient(110deg,'+style.colors.join(",")+');--tag-ink:'+style.ink+'">'+icon+'<span class="fit-name"'+variants+'>'+esc(style.label)+'</span></li>';
+  }).join("");
   return storyPortrait(s.illustration,s.legend?'<span>'+esc(s.legendLabel)+'</span><b class="fit-name">'+esc(s.legend)+'</b>':'',profile.year)+'<div class="chapter-copy closer-copy"><div class="closing-honors">'+
     '<div class="closing-title"><p class="story-kicker">Season title</p><h2 id="chapter-title">'+esc(s.title)+'</h2></div>'+
     '<div class="closing-rank">'+emblem+'<strong>'+esc(s.rank)+'</strong></div></div>'+
     '<div class="portrait-score">'+(s.hasRate?'<span class="portrait-rate">'+esc(s.rate)+'</span><b>win rate</b>':"")+
     '<span class="portrait-wld">'+esc(s.scoreLabel)+'</span></div>'+
     (s.hasRate?'<div class="score-breakdown"><div class="segments" aria-hidden="true">'+bands+'</div></div><p class="portrait-source">'+esc(s.sourceLabel)+'</p>':"")+
-    '<dl class="finish-lines"><div><dt>Best regional finish</dt><dd><b>'+esc(s.majorValue)+'</b> '+esc(s.majorLabel)+'</dd></div></dl>'+
+    '<dl class="finish-lines"><div><dt>Best regional finish</dt><dd><b>'+esc(s.majorValue)+'</b>'+(s.majorLabel?'<span>'+esc(s.majorLabel)+'</span>':"")+'</dd></div></dl>'+
     (tags?'<ul class="season-tags" aria-label="Season tags">'+tags+'</ul>':"")+'</div>';
 }
 // Measure the actual glyphs, including fallback fonts and letter spacing, in their final layout.
@@ -2183,6 +2235,19 @@ function fitNames(root) {
   if (!labels.length) return;
   for (const label of labels) label.style.removeProperty("font-size");
   const range = document.createRange();
+  const tagLabels=[...root.querySelectorAll(".season-tags .fit-name")];
+  const variants=tagLabels.filter(el=>el.hasAttribute("data-compact"));
+  for (const el of variants) el.textContent=el.dataset.full;
+  const saving=el=>el.dataset.full.length-el.dataset.compact.length;
+  variants.sort((a,b)=>a.hasAttribute("data-main")-b.hasAttribute("data-main") || saving(b)-saving(a));
+  for (const el of variants) {
+    const crowded=tagLabels.some(tag=>{
+      range.selectNodeContents(tag);
+      return range.getBoundingClientRect().width>tag.getBoundingClientRect().width+.25;
+    });
+    if (!crowded) break;
+    if (saving(el)>0) el.textContent=el.dataset.compact;
+  }
   const oversized = [];
   for (const label of labels) {
     const width = label.getBoundingClientRect().width;
