@@ -2659,7 +2659,7 @@ function fitNames(root) {
 }
 const storyStage=$("stage");
 const sceneCache=new Map();
-const sceneBeats=new WeakMap();
+const sceneGroups=new WeakMap();
 let activeScene, deckWidth=0, destination=null, scrolling=false, touching=false;
 let route=[], stops=[], scrollTimer=0, prepGeneration=0, touchOrigin=null;
 
@@ -2753,60 +2753,58 @@ function chapterScene(index) {
 // Set the timings once. The result is also the static, fully readable card in reduced motion.
 function prepareReveals(scene,id) {
   scene.dataset.reveal="queued";
-  function cue(selector,delay,step=0,motion="rise") {
-    scene.querySelectorAll(selector).forEach((el,i)=>{
-      el.dataset.beat=motion;
-      el.style.setProperty("--cue",(delay+i*step)+"ms");
-    });
-  }
-  if (id==="opening") {
-    cue(".season-intro h2",120);
-    cue(".community-print",340,230,"photo");
-    cue(".intro-signature > p",1060,120);
-    cue(".intro-counts > div",1450,230);
-  } else if (id==="identity") {
-    cue(".result-value",5380);cue(".result-text > span",5630);
-    cue(".story-leaders li",5840,200,"slide");cue(".story-context",6960);
-  } else if (id==="mirror") {
-    cue(".mirror-portrait figcaption",650);cue(".mirror-rate, .mirror-sample",1250);cue(".mirror-record",1830);
-  } else if (id==="matchup" || id==="tough-legend") {
-    cue(".result-value",1150);cue(".duel-count",1450);
-    cue(".meeting-strip li",1610,130,"slide");cue(".story-context",2210);
-  } else if (id!=="circuit" && id!=="final") {
-    let contextAt=2250;
-    const buildsToResult=["calendar","streak"].includes(id);
-    cue(".result-value",buildsToResult?1650:320,0,id==="finish" || id==="regional"?"stamp":"rise");
-    cue(".result-text > span",buildsToResult?1980:730);
-    cue(".story-leaders li",1020,210,"slide");
-    if(id==="streak"){
-      const wins=scene.querySelectorAll(".story-run > span").length;
-      const interval=Math.min(445,Math.round(3800/Math.max(1,wins-1)));
-      const totalAt=680+(wins-1)*interval;
-      cue(".story-run > span",230,interval,"stamp");
-      cue(".result-value",totalAt,0,"stamp");
-      cue(".result-text > span",totalAt+230);
-      contextAt=totalAt+590;
-      cue(".chapter-awards",contextAt+240);
+  // A group has one readable destination, regardless of how many elements animate in it.
+  const groups=[];
+  function group(...cues) {
+    let start=Infinity, end=0;
+    for(const [selector,delay,stagger=0,motion="rise"] of cues){
+      scene.querySelectorAll(selector).forEach((el,i)=>{
+        const at=delay+i*stagger;
+        el.dataset.beat=motion;
+        el.style.setProperty("--cue",at+"ms");
+        start=Math.min(start,at);
+        end=Math.max(end,at+450); // Duration of chapter-reveal in interface.css.
+      });
     }
-    cue(".story-bar i",190,88,"grow");
-    cue(".story-bar b",300,88);
-    cue(".meeting-strip p",940);
-    cue(".meeting-strip li",1140,165,"slide");
-    cue(".field-track",930,0,"sweep");
-    cue(".field-limits",1090);
-    cue(".tie-roster p, .tie-roster li, .tie-roster small",930,180);
-    cue(".story-splits > span",1260,190);
-    cue(".story-context",contextAt);
-    cue(".championship-percentile",1550);
+    if(end)groups.push({start,end});
   }
-  if(id!=="streak")cue(".chapter-awards",id==="identity"?7150:id==="circuit"?120:2430);
-  // A tap lands on a settled reveal, including when playback is paused.
-  const beats=new Set(id==="identity"?[4100,5400]:[]);
-  if(id==="matchup" || id==="tough-legend")beats.add(1150);
-  for(const el of scene.querySelectorAll("[data-beat]")){
-    beats.add(parseFloat(el.style.getPropertyValue("--cue"))+450);
+  if(id==="opening"){
+    group([".season-intro h2",120],[".community-print",340,230,"photo"]);
+    group([".intro-signature > p",1400,120],[".intro-counts > div",1720,180]);
+  }else if(id==="identity"){
+    const reveal=scene.querySelector(".roulette-track")?5380:320;
+    group([".result-value",reveal],[".result-text > span",reveal+200]);
+    group([".story-leaders li",reveal+850,200,"slide"],[".story-context",reveal+1830],[".chapter-awards",reveal+2020]);
+  }else if(id==="matchup" || id==="tough-legend" || id==="nemesis"){
+    const reveal=id==="nemesis"?320:1150;
+    group([".result-value",reveal],[".duel-count, .result-text > span",reveal+220]);
+    group([".meeting-strip p",reveal+850],[".meeting-strip li",reveal+1000,130,"slide"],
+      [".story-context",reveal+1650],[".chapter-awards",reveal+1830]);
+  }else if(id==="mirror"){
+    group([".mirror-portrait figcaption",650]);
+    group([".mirror-rate, .mirror-sample",1350],[".mirror-record",1830],[".chapter-awards",2050]);
+  }else if(id==="streak"){
+    const wins=scene.querySelectorAll(".story-run > span").length;
+    const interval=Math.min(445,Math.round(3800/Math.max(1,wins-1)));
+    const totalAt=900+(wins-1)*interval;
+    group([".story-run > span",230,interval,"stamp"]);
+    group([".result-value",totalAt,0,"stamp"],[".result-text > span",totalAt+230],
+      [".story-context",totalAt+590],[".chapter-awards",totalAt+830]);
+  }else if(id==="calendar"){
+    group([".story-bar i",190,88,"grow"],[".story-bar b",300,88]);
+    group([".result-value",1900],[".result-text > span",2130],[".story-context",2400],[".chapter-awards",2580]);
+  }else if(id==="regional"){
+    group([".result-value",320,0,"stamp"],[".result-text > span",730],[".field-track",930,0,"sweep"],
+      [".field-limits",1090],[".championship-percentile",1550]);
+    group([".story-splits > span",2220,190],[".story-context",2500],[".chapter-awards",2700]);
+  }else if(id==="circuit"){
+    group([".chapter-awards",120]);
+  }else if(id!=="final"){
+    group([".result-value",320,0,id==="finish"?"stamp":"rise"],[".result-text > span",730],
+      [".field-track",930,0,"sweep"],[".field-limits",1090],[".story-splits > span",1260,190],
+      [".story-context",2250],[".chapter-awards",2430]);
   }
-  sceneBeats.set(scene,[...beats].sort((a,b)=>a-b));
+  sceneGroups.set(scene,groups);
 }
 function setRoute(from,to) {
   const lower=Math.min(from,to), upper=Math.max(from,to);
@@ -2892,8 +2890,8 @@ function selectChapter(index,atEnd=false) {
   keepProgressVisible();
   const c=cards[index];
   startStoryScene(activeScene,atEnd && c.id==="circuit"?mapPages(c.trail)-1:undefined);
-  const last=sceneBeats.get(activeScene)?.at(-1);
-  if(atEnd && c.id!=="circuit" && !motionPreference.matches && last)seekStoryBeat(last);
+  const last=sceneGroups.get(activeScene).at(-1);
+  if(atEnd && c.id!=="circuit" && !motionPreference.matches && last)seekStoryGroup(last.end);
 }
 function alignDeck() {
   clearTimeout(scrollTimer);
@@ -3140,7 +3138,7 @@ document.fonts.addEventListener("loadingdone", () => {
 function isStoryControl(target){
   return Boolean(target.closest("a, button, input, select, textarea, summary, [role=button]"));
 }
-function seekStoryBeat(at){
+function seekStoryGroup(at){
   if(at<chapterClock.currentTime){
     // Finished CSS animations can drop out of getAnimations(). Recreate their timelines before rewinding.
     activeScene.dataset.reveal="queued";
@@ -3152,6 +3150,11 @@ function seekStoryBeat(at){
   syncStoryPlayback();
 }
 function turnStory(direction){
+  if(direction<0){
+    // Rewinding gives the reader control until they explicitly resume playback.
+    manualPause=true;
+    syncStoryPlayback();
+  }
   const c=cards[chapter];
   if(c.id==="circuit"){
     const target=Number(activeScene.dataset.trailPage)+direction;
@@ -3160,15 +3163,18 @@ function turnStory(direction){
       return;
     }
   }else if(!motionPreference.matches && activeScene.dataset.reveal!=="read"){
-    const now=Number(chapterClock?.currentTime || 0),beats=sceneBeats.get(activeScene);
-    const settled=beats.filter(at=>at<=now+1);
-    const target=direction>0?beats.find(at=>at>now+1):settled.length?(settled.at(-2) ?? 0):undefined;
-    if(target!==undefined){
-      seekStoryBeat(target);
+    const now=Number(chapterClock.currentTime);
+    const groups=sceneGroups.get(activeScene);
+    const current=groups.findLastIndex(group=>group.start<=now+1);
+    const target=direction>0?groups.find(group=>group.end>now+1):groups[current-1];
+    if(target){
+      seekStoryGroup(target.end);
       return;
     }
   }
-  if(direction<0)showChapter(Math.max(0,chapter-1),chapter>0);
+  if(direction<0){
+    if(chapter>0)showChapter(chapter-1,true);
+  }
   else if(chapter+1<cards.length)showChapter(chapter+1);
   else if(chapterClock && !storyFinished)chapterClock.finish();
 }
