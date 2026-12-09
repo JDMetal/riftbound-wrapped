@@ -2010,9 +2010,8 @@ function initializeLanding() {
     img.draggable = false;
     img.dataset.printing = card.printing || card.code;
     img.src = card.src;
-    if (card !== center) return img;
     const surface = document.createElement("span");
-    surface.className = "foil-card";
+    surface.className = card === center ? "foil-card foil-center" : "foil-card";
     const spectrum = document.createElement("span");
     spectrum.className = "foil-spectrum";
     const shine = document.createElement("span");
@@ -2026,7 +2025,7 @@ function initializeLanding() {
 function installGlass() {
   const canTrack = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
   const poster = document.querySelector(".poster");
-  const foil = poster.querySelector(".foil-card");
+  const foil = poster.querySelector(".foil-center");
   const spectrum = foil.querySelector(".foil-spectrum");
   const shine = foil.querySelector(".foil-shine");
   let frame=0, clientX=0, clientY=0;
