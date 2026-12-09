@@ -123,7 +123,12 @@ const isPlayed = (match) => match.result === "W" || match.result === "L" || matc
 const playedCount = (stats) => stats.W + stats.L + stats.D;
 const rate = (stats) => playedCount(stats) ? stats.W / playedCount(stats) : null;
 const cleanLegend = (name) => String(name || "").normalize("NFKC").toLowerCase().replace(/[—–,]|\s-\s/g," ").replace(/\s+/g," ").trim();
-const sameDeck = (a,b) => !!a && !!b && (a.id && b.id ? a.id === b.id : cleanLegend(a.name) === cleanLegend(b.name));
+function sameDeck(a,b) {
+  if(!a || !b)return false;
+  if(a.id && a.id===b.id)return true;
+  const name=cleanLegend(a.name);
+  return Boolean(name && name===cleanLegend(b.name));
+}
 const shortLegend = (name) => String(name ?? "").split(/,| — /)[0].trim();
 const lastOf = (array) => array[array.length - 1];
 
@@ -186,12 +191,12 @@ function cohort(events) {
 // A published category takes priority over an inferred title on private imports.
 function majorKind(event) {
   const title = String(event.title || "");
-  if (isTeamEvent(event) || /pre[ -]*(?:regional|rq)|showdown|side[ -]*event|last[ -]chance|\bLCQ\b|\btrial\b/i.test(title+" "+(event.category || ""))) return null;
+  if (isTeamEvent(event) || /pre[ -]*(?:regional|rq|rc)|showdown|side[ -]*event|last[ -]chance|\bLCQ\b|\btrial\b/i.test(title+" "+(event.category || ""))) return null;
   const category = String(event.category || "").trim();
   if (category) return /^(regional qualifier|RQ)$/i.test(category) ? "RQ" :
     /^(regional championship|RC)$/i.test(category) ? "RC" : null;
-  if (/\bregional qualifier\b/i.test(title)) return "RQ";
-  if (/\bregional championship\b/i.test(title)) return "RC";
+  if (/\b(?:regional qualifier|RQ)\b/i.test(title)) return "RQ";
+  if (/\b(?:regional championship|RC)\b/i.test(title)) return "RC";
   return null;
 }
 
@@ -285,6 +290,8 @@ function seasonHonors(p) {
   const championships=majorEvents.filter(e=>majorKind(e)==="RC");
   const finishes=majorEvents.filter(e=>positive(e.place) && (!e.field || e.place<=e.field))
     .sort((a,b)=>a.place-b.place || (b.field||0)-(a.field||0) || a.date.localeCompare(b.date));
+  const bestRC=finishes.filter(e=>majorKind(e)==="RC").sort((a,b)=>a.place-b.place || a.date.localeCompare(b.date))[0] || null;
+  const bestRQ=finishes.find(e=>majorKind(e)==="RQ") || null;
   const tops=finishes.filter(e=>e.place<=64);
   const organizer=sumPublished(solo.filter(e=>publishedRecord(e.published) && playedCount(e.published)>0));
   const fromRounds=p.played.length>0;
@@ -308,7 +315,7 @@ function seasonHonors(p) {
     "You earned "+rank+" with "+score+" of 100 Wrapped points. Your match results earned "+winPoints.toFixed(1)+"/34, solo tournament appearances "+activityPoints.toFixed(1)+
     "/12, longest winning streak "+streakPoints+"/6 and best three regional finishes "+majorPoints.toFixed(1)+
     "/48. The highest ranks also require finishes at separate Regional Qualifiers or Championships. Master needs one Top 64, Grandmaster two Top 32s, and Challenger two Top 8s.";
-  return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops,p.mirrors),bestMajor:finishes[0]||null,majorEvents,championships,
+  return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops,p.mirrors),bestMajor:finishes[0]||null,bestRC,bestRQ,majorEvents,championships,
     streak:p.streak,scorecard,rqTop64:tops.filter(e=>majorKind(e)==="RQ")};
 }
 
@@ -333,7 +340,7 @@ function computeProfile(person) {
   const rivalLegends = groups(played,match=>match.rivalDeck ? cleanLegend(match.rivalDeck.name) : null,(_,items)=>items[0].rivalDeck.name);
   const domains = groups(events.flatMap(event=>event.deck?.domains??[]),domain=>domain.toLowerCase(),(_,items)=>items[0]);
   const rivals = groups(played,match=>match.rivalId,(_,items)=>lastOf(items).rival || "Opponent");
-  const mirrors = played.filter(match=>sameDeck(match.ownDeck,match.rivalDeck));
+  const mirrors = played.filter(match=>!match.event.registrationOnly && sameDeck(match.ownDeck,match.rivalDeck));
   const byPhase = groups(played,phaseKey);
   const comparables = cohort(solo);
   const placements = solo.filter(event=>event.place).sort((a,b)=>a.place-b.place);
@@ -1171,10 +1178,22 @@ function streakStory(p) {
     evidence:()=>editorialRoundRows(run)};
 }
 
+function mirrorStory(p) {
+  if(!p.mirrors.length)return null;
+  const stats=count(p.mirrors);
+  const legends=groups(p.mirrors.filter(m=>m.ownDeck?.name || m.rivalDeck?.name),
+    m=>cleanLegend(m.ownDeck?.name || m.rivalDeck.name),(_,ms)=>ms[0].ownDeck?.name || ms[0].rivalDeck.name);
+  const featured=legends[0];
+  return {id:"mirror",kicker:"Mirror Match",title:"Mirror Match",artLegend:featured?.label || null,
+    value:pct(rate(stats)),stats,total:p.mirrors.length,legendMatches:featured?.length || 0,
+    method:"Wins divided by all completed individual matches in which both players used the same Legend. Draws count towards the total. Byes, intentional draws and matches with an unidentified Legend are excluded.",
+    evidence:()=>editorialRoundRows(p.mirrors)};
+}
+
 function regionalStory(p) {
   const events=p.honors.championships;
   if(!events.length)return null;
-  const best=[...events].filter(e=>positive(e.place)).sort((a,b)=>a.place-b.place || a.date.localeCompare(b.date))[0] || events[0];
+  const placed=p.honors.bestRC, best=placed || events[0];
   const published=publishedRecord(best.published);
   const played=best.matches.filter(isPlayed);
   const wld=published?record(published)+" in the standings":played.length?series(played)+" in played rounds":"No final record listed";
@@ -1185,9 +1204,9 @@ function regionalStory(p) {
   const art=legendBackdrop(best.deck?.name,true);
   const printingNote=!best.deck?.name?" Legend unlisted.":art?.variant!=="alternate"?" Alternate art unavailable for this Legend.":"";
   const ahead=best.place && best.field>=best.place && best.field>1?pct((best.field-best.place)/best.field):null;
-  return {id:"regional",featuredEvent:best,artLegend:best.deck?.name || null,alternate:true,kicker:"Regional Championship",title:best.place?"Your championship finish":"You played at the championship",
-    value:best.place?"#"+fmt(best.place):String(events.length),unit:best.place && best.field>=best.place?"out of "+pluralCount(best.field,"player"):best.place?"in the final standings":noun(events.length,"championship appearance"),
-    context:best.title+" · "+date(best.date)+"."+printingNote,percentile:ahead?"Better than "+ahead+" of the players":null,field:fieldPosition(best),visual:editorialSplits([wld,...(best.deck?.name?[shortLegend(best.deck.name)]:[])]),
+  return {id:"regional",featuredEvent:best,artLegend:best.deck?.name || null,alternate:true,kicker:"Regional Championship",title:placed?"Your best RC performance":"You played at the championship",
+    value:placed?"#"+fmt(best.place):String(events.length),unit:placed && best.field>=best.place?"out of "+pluralCount(best.field,"player"):placed?"in the final standings":noun(events.length,"championship appearance"),
+    context:best.title+" · "+date(best.date)+"."+printingNote,percentile:ahead?"Better than "+ahead+" of the players":null,field:placed?fieldPosition(best):"",visual:editorialSplits([wld,...(best.deck?.name?[shortLegend(best.deck.name)]:[])]),
     method:"If you played several Regional Championships, we show your highest published finish and use the earlier date to break a tie. The field size and match record come from that tournament. If the organizer didn’t publish a record, we use the results of the rounds you played. A championship result tells us you competed there, but not how you qualified.",
     evidence:()=>editorialEventRows(events,e=>[e.place?finishText(e):"No finish listed",e.published?record(e.published)+" in the standings":"No published match record",e.deck?.name].filter(Boolean).join(" · "))+
       editorialRoundRows(p.played.filter(m=>events.includes(m.event)))+invitationEvidence};
@@ -1211,15 +1230,15 @@ function otherSeasonStories(p) {
   // With limited opponent or Legend information, a finish still tells an
   // independently sourced story, including when a local event has a small field.
   const ranked=p.placements;
-  const best=p.honors.bestMajor || p.comparables[0] || ranked[0];
+  const best=p.honors.bestRQ || p.honors.bestMajor || p.comparables[0] || ranked[0];
   if(best && !p.honors.championships.includes(best)) {
     const major=p.honors.majorEvents.includes(best),ratio=validRatio(best);
-    result.push({id:"finish",featuredEvent:best,artLegend:best.deck?.name,kicker:major?"The major circuit":"In the standings",title:major?"Your best major finish":ratio?"Your best finish by field size":"Your highest finish",
+    result.push({id:"finish",featuredEvent:best,artLegend:best.deck?.name,kicker:major?"The major circuit":"In the standings",title:major?"Your best RQ finish":ratio?"Your best finish by field size":"Your highest finish",
       value:"#"+fmt(best.place),unit:ratio?"out of "+pluralCount(best.field,"player"):"in the final standings",context:best.title+" · "+date(best.date)+".",
       field:ratio?fieldPosition(best):"",visual:"",
-      method:major?"This is your highest finish at an individual Regional Qualifier or Regional Championship. Showdowns and Pre-Regional tournaments don’t count.":
+      method:major?"This is your highest finish at an individual Regional Qualifier. Showdowns and Pre-Regional tournaments don’t count.":
         ratio?"We divide your finishing place by the number of players. The smallest percentage is your best finish by field size. We compare solo tournaments that list both numbers.":"This is your highest finish among solo tournaments with published standings.",
-      evidence:()=>editorialEventRows(major?p.honors.majorEvents:ranked,e=>e.place?finishText(e):"No finish listed")});
+      evidence:()=>editorialEventRows(major?p.honors.majorEvents.filter(e=>majorKind(e)==="RQ"):ranked,e=>e.place?finishText(e):"No finish listed")});
   }
   const sc=p.honors.scorecard;
   if(sc.sample)result.push({id:"scorecard",kicker:"The scorecard",title:"How your matches added up",value:record(sc),unit:"wins · losses · draws",
@@ -1251,8 +1270,13 @@ function editorialStories(p) {
   const topFinish=p.honors.bestMajor && p.honors.bestMajor.place<=64;
   const sortPriority=c=>({regional:110,identity:95,streak:90,matchup:85,"tough-legend":80,nemesis:75,
     finish:p.honors.bestMajor?73:62,home:homeBase && !topFinish?74:69,calendar:60,scorecard:55}[c.id]);
-  const order={opening:0,calendar:1,home:2,identity:3,scorecard:5,matchup:6,"tough-legend":7,nemesis:8,streak:9,finish:10,regional:11};
-  const selected=[...chapters,...other].sort((a,b)=>sortPriority(b)-sortPriority(a)).slice(0,wanted).sort((a,b)=>order[a.id]-order[b.id]);
+  const order={opening:0,calendar:1,home:2,identity:3,scorecard:5,matchup:6,mirror:6.5,"tough-legend":7,nemesis:8,streak:9,finish:10,regional:11};
+  const selected=[...chapters,...other].sort((a,b)=>sortPriority(b)-sortPriority(a)).slice(0,wanted);
+  const qualifier=other.find(c=>c.id==="finish" && p.honors.bestRQ);
+  if(qualifier && !selected.includes(qualifier))selected.push(qualifier);
+  const mirror=mirrorStory(p);
+  if(mirror)selected.push(mirror);
+  selected.sort((a,b)=>order[a.id]-order[b.id]);
   const highlightIds=[regional && "regional",topFinish && "finish",p.streak.length>=5 && "streak",
     homeBase && "home",p.streak.length>=2 && "streak"];
   const highlight=highlightIds.map(id=>selected.find(c=>c.id===id)).find(Boolean);
@@ -1264,7 +1288,7 @@ function editorialStories(p) {
   const final={id:"final",highlightId:(regional || selected.at(-1))?.id,kicker:"Your season card",title:h.title,value:h.rank,
     unit:"",context:p.name+" · "+p.year+" · "+pluralCount(total,"tournament"),visual:"",
     method:[h.titleReason+" "+h.rankReason,scorecardSource(p)+" "+scorecardMethod,
-      "Your best major finish comes from the final standings at a Regional Qualifier or Regional Championship. Season tags use your solo results. To earn a Legend’s main tag, you need to bring that champion at least three times and to at least 60% of the tournaments that list your Legend. At least half of your solo results must list a Legend.",artMethod].join("\n\n"),
+      "Your best RC and RQ finishes come from the final standings in each circuit. Season tags use your solo results. To earn a Legend’s main tag, you need to bring that champion at least three times and to at least 60% of the tournaments that list your Legend. At least half of your solo results must list a Legend.",artMethod].join("\n\n"),
     evidence:()=>(h.tags.length?evidenceHeading("Season tags")+h.tags.map(t=>'<details><summary>'+esc(t.label)+'</summary><p>'+esc(t.reason)+'</p>'+
       editorialEventRows(t.events,e=>[e.deck?.name,e.place?finishText(e):"",e.category].filter(Boolean).join(" · "))+'</details>').join(""):"")+
       evidenceHeading("Season appearances and Legends")+knownDeckEvidence(events)+evidenceHeading("Win rate")+scorecardEvidence(p)+
@@ -1273,7 +1297,7 @@ function editorialStories(p) {
   const destinations={
     "rc-competitor":["regional"],"rc-winner":["regional"],"rq-winner":["finish","circuit"],
     "legend-main":["identity"],explorer:["identity"],"on-tour":["circuit"],local:["home","circuit"],
-    "local-champion":["home","circuit"],"mirror-breaker":["matchup","identity"],"win-streak":["streak"],
+    "local-champion":["home","circuit"],"mirror-breaker":["mirror"],"win-streak":["streak"],
     "rq-regular":["circuit"],"rq-competitor":["circuit"],"top-eight":["finish","regional","circuit"],
     "regional-finalist":["finish","regional","circuit"],"regional-top-eight":["finish","regional","circuit"]
   };
@@ -1281,7 +1305,6 @@ function editorialStories(p) {
     const candidates=destinations[tag.kind] || [];
     const target=candidates.map(id=>deck.find(c=>c.id===id)).find(c=>{
       if(!c)return false;
-      if(c.id==="matchup" && tag.kind==="mirror-breaker")return p.mirrors.some(m=>m.result==="W" && cleanLegend(m.rivalDeck.name)===cleanLegend(c.artLegend));
       if(c.featuredEvent)return tag.events.some(e=>e.key===c.featuredEvent.key);
       if(c.featuredEvents)return tag.events.some(e=>c.featuredEvents.some(venue=>venue.key===e.key));
       return true;
@@ -1471,6 +1494,13 @@ function makeCards(p){
       table(["Tournament","Place","Field size","Top %"],p.placements.slice(0,10).map(e=>[e.title,"#"+fmt(e.place),e.field,pct(validRatio(e))])),"lilac");
   }
 
+  if(p.honors.bestRC){
+    const rc=p.honors.bestRC;
+    add("championship","Best RC performance","Best RC performance","#"+fmt(rc.place),rc.field?"out of "+pluralCount(rc.field,"player"):"in the final standings",
+      rc.title+" · "+date(rc.date),[],table(["Championship","Date","Place","Field size"],
+        p.honors.championships.map(e=>[e.title,date(e.date),e.place && (!e.field || e.place<=e.field)?"#"+fmt(e.place):"—",e.field || "—"])),"gold");
+  }
+
   if(bestRun){
     const swiss=[...bestRun.standings].reverse().find(s=>s.type?.toUpperCase().includes("SWISS"));
     const cut=bestRun.matches.filter(m=>m.type?.includes("ELIMINATION")&&isPlayed(m)),byes=count(bestRun.matches).B;
@@ -1512,8 +1542,11 @@ function makeCards(p){
   }
 
   if(p.mirrors.length){
-    add("mirrors","Mirror matches","Same Legend on both sides",p.mirrors.length,noun(p.mirrors.length,"mirror match","mirror matches"),"In these matches, you and your opponent played the same Legend.",
-      [[series(p.mirrors),"mirror match record"]],table(["Tournament","Round","Legend","Game score"],p.mirrors.slice(0,10).map(m=>[m.event.title,roundName(m),m.ownDeck.name,matchScore(m)])),"lilac");
+    const stats=count(p.mirrors);
+    add("mirrors","Mirror Match","Mirror Match",pct(rate(stats)),"mirror match win rate",
+      "You won "+outOf(stats.W,p.mirrors.length)+" matches with the same Legend on both sides. Draws count towards the total.",
+      [[p.mirrors.length,noun(p.mirrors.length,"mirror match","mirror matches")],[record(stats),"wins · losses · draws"]],
+      table(["Tournament","Round","Your Legend","Opposing Legend","Result"],p.mirrors.map(m=>[m.event.title,roundName(m),m.ownDeck.name,m.rivalDeck.name,outcomes[m.result]])),"lilac");
   }
 
   if(p.rated.length){
@@ -1682,6 +1715,14 @@ function tagPhrasesToShorten(options,overflow) {
   return fits[0].shortened;
 }
 
+function cardFinishes(p,compact) {
+  const finishes=[];
+  if(p.honors.bestRC)finishes.push({event:p.honors.bestRC,label:"Best RC performance"});
+  if(p.honors.bestRQ)finishes.push({event:p.honors.bestRQ,label:"Best RQ finish"});
+  if(!finishes.length && compact && p.placements.length)finishes.push({event:p.placements[0],label:"Best solo finish"});
+  return finishes;
+}
+
 function drawSeasonCard(p,s,art,emblem,format,{edition=true}={}) {
   const compact=format==="7x8";
   const canvas=document.createElement("canvas");
@@ -1771,9 +1812,9 @@ function drawSeasonCard(p,s,art,emblem,format,{edition=true}={}) {
     rowWidth-=badge.saving;
   }
 
-  const finish=p.honors.bestMajor || (compact?p.placements[0]:null);
+  const finishes=cardFinishes(p,compact);
   const resultSize=compact?48:58;
-  const finishH=finish?resultSize+unit+metaSize:metaSize;
+  const finishH=finishes.length===2?resultSize+2*(unit+metaSize):finishes.length?resultSize+unit+metaSize:metaSize;
   const footerH=badges.length?tagH:metaSize;
   const tagY=h-headerY-footerH;
   const sectionGap=compact?2.8*unit:4*unit;
@@ -1813,8 +1854,17 @@ function drawSeasonCard(p,s,art,emblem,format,{edition=true}={}) {
     }
   } else text("No match record listed",rateX,recordY,rateW,recordSize,muted,400,"left",sans);
 
-  if (finish) {
-    const heading=p.honors.bestMajor?"Best regional finish":"Best solo finish";
+  if (finishes.length===2) {
+    const col=(span-gutter)/2;
+    fill(pad+col+gutter/2,finishY,2,finishH,rule);
+    finishes.forEach(({event,label},i)=>{
+      const x=pad+i*(col+gutter);
+      text(label,x,finishY,col,metaSize,gold,600,"left",sans);
+      text(finishText(event),x,finishY+metaSize+unit,col,resultSize,paper,600,"left",serif);
+      text(briefEvent(event),x,finishY+metaSize+resultSize+2*unit,col,metaSize,muted);
+    });
+  } else if (finishes.length) {
+    const {event:finish,label:heading}=finishes[0];
     const placing=finishText(finish);
     font(metaSize,600,sans);
     const captionW=Math.ceil(ctx.measureText(heading).width);
@@ -1957,10 +2007,10 @@ function renderCardPreview(format,card) {
 }
 
 function cardDescription(player,s,compact) {
-  const finish=player.honors.bestMajor || (compact?player.placements[0]:null);
+  const finishes=cardFinishes(player,compact);
   return ["Riftbound Wrapped "+player.year+(player.premierOnly?" · Premier season":""),player.name+", "+s.title,
     "Wrapped Rank: "+s.rank,s.hasRate?"Match Win Rate: "+s.rate+", "+s.scoreLabel:"Match Win Rate unavailable",
-    finish?finishText(finish)+" at "+finish.title:"No regional finish listed",...s.tags.map(t=>t.label)].join(". ")+".";
+    ...(finishes.length?finishes.map(({event,label})=>label+", "+finishText(event)+" at "+event.title):["No regional finish listed"]),...s.tags.map(t=>t.label)].join(". ")+".";
 }
 
 async function prepareSocialCard(format) {
@@ -2096,6 +2146,20 @@ function duelChapter(c,art){
     streetPortrait(c,art)+'<div class="duel-report"><strong class="result-value fit-name">'+esc(c.value)+'</strong><p class="duel-count">'+esc(c.unit)+'</p>'+
     c.visual+'<p class="story-context">'+esc(c.context)+'</p></div>';
 }
+function mirrorChapter(c,art){
+  const eyes=art?.variant==="standard" && printedEyes[legendArtKey(c.artLegend)];
+  const focus=eyes?[(eyes[0]+eyes[2])/504,(eyes[1]+eyes[3])/288]:art?.exportFocus || [.5,art?.focusY ?? .4];
+  const print=art?'<img src="'+esc(art.src)+'" data-printing="'+esc(art.printing)+'" alt="">':"";
+  const caption=c.artLegend?'<figcaption><b class="fit-name">'+esc(shortLegend(c.artLegend))+'</b><span>'+esc(pluralCount(c.legendMatches,"mirror match","mirror matches"))+' with this Legend'+(art?"":" · Art unavailable")+'</span></figcaption>':"<figcaption>Legend unlisted</figcaption>";
+  return '<header class="mirror-heading"><h2 id="chapter-title">Mirror Match</h2></header>'+
+    '<figure class="mirror-portrait" style="--eye-x:'+focus[0]+';--eye-y:'+focus[1]+'">'+
+    '<div class="mirror-panes" aria-hidden="true"><div class="mirror-pane">'+print+'</div><div class="mirror-pane reflection">'+print+'</div><i class="mirror-seam"></i></div>'+caption+'</figure>'+
+    '<div class="mirror-report"><p class="edition-line">Mirror win rate</p><strong class="mirror-rate">'+esc(c.value)+'</strong>'+
+    '<p class="mirror-sample">Across '+esc(pluralCount(c.total,"mirror match","mirror matches"))+'</p>'+
+    '<dl class="mirror-record">'+[["W","Win","Wins"],["L","Loss","Losses"],["D","Draw","Draws"]].map(([key,one,many])=>
+      '<div><dt>'+esc(c.stats[key]===1?one:many)+'</dt><dd>'+fmt(c.stats[key])+'</dd></div>').join("")+'</dl></div>';
+}
+
 function setLegendBars(scene,p){
   scene.querySelectorAll(".story-leaders li").forEach((row,i)=>{
     const legend=p.legends[i];
@@ -2284,6 +2348,7 @@ function fillMapPage(scene,c,page,entering=false){
   const total=mapPages(trail);
   scene.querySelector(".trail-range").textContent=isSummary?(passportPages(trail)>1?"Passport "+(page-n+1)+" / "+passportPages(trail):pluralCount(n,"tournament")):"Stop "+(page+1)+" / "+n;
   scene.querySelector("[data-passport].passport-jump").textContent=isSummary?"View route":"Passport";
+  scene.querySelector('[data-page-step="-1"]').setAttribute("aria-label",page===0?"Previous story":page>n?"Previous passport page":"Previous stop");
   scene.querySelector('[data-page-step="1"]').setAttribute("aria-label",page===total-1?"Next story":isSummary?"Next passport page":"Next stop");
   const awards=scene.querySelector(".chapter-awards");
   if(awards){
@@ -2432,7 +2497,7 @@ function setView(all){
   syncStoryPlayback();
 }
 function portraitSummary(p){
-  const {scorecard,bestMajor,rank,tags}=p.honors;
+  const {scorecard,rank,tags}=p.honors;
   const lead=p.legends[0];
   const tied=lead && p.legends.filter(g=>g.length===lead.length).length>1;
   return {
@@ -2444,9 +2509,7 @@ function portraitSummary(p){
     scorecard, rate:pct(scorecard.rate),
     hasRate:scorecard.sample>0,
     scoreLabel:scorecard.sample?recordWords(scorecard):"No match record listed",
-    sourceLabel:scorecardSource(p),
-    majorValue:bestMajor?"#"+fmt(bestMajor.place)+(bestMajor.field?" of "+fmt(bestMajor.field):""):"No regional finish listed",
-    majorLabel:bestMajor?.title || ""
+    sourceLabel:scorecardSource(p)
   };
 }
 function storyBackdrop(art, neutralYear) {
@@ -2637,7 +2700,7 @@ function chapterScene(index) {
 
   const seasonArt=backgroundForProfile(profile);
   const art=c.artLegend===undefined?seasonArt:legendBackdrop(c.artLegend,
-    c.alternate || (c.artLegend===profile.legends[0]?.label && !["matchup","tough-legend","nemesis"].includes(c.id) && seasonArt?.variant==="alternate"));
+    c.alternate || (c.artLegend===profile.legends[0]?.label && !["matchup","tough-legend","nemesis","mirror"].includes(c.id) && seasonArt?.variant==="alternate"));
   if(c.id==="opening") {
     template.innerHTML=openingPortrait(c,profile);
   } else if(c.id==="circuit") {
@@ -2648,12 +2711,14 @@ function chapterScene(index) {
   } else if(c.id==="identity") {
     template.innerHTML=legendRoulette(profile,art)+metricChapter(c);
     setLegendBars(template.content,profile);
+  } else if(c.id==="mirror") {
+    template.innerHTML=mirrorChapter(c,art);
   } else if(c.id==="matchup" || c.id==="tough-legend") {
     template.innerHTML=duelChapter(c,art);
   } else {
     template.innerHTML=storyBackdrop(art)+metricChapter(c);
   }
-  const awardSlot=template.content.querySelector(".duel-report, .chapter-copy, .atlas-nav");
+  const awardSlot=template.content.querySelector(".duel-report, .mirror-report, .chapter-copy, .atlas-nav");
   if(awardSlot && c.tags?.length)awardSlot.insertAdjacentHTML(c.id==="circuit"?"beforebegin":"beforeend",storyAwards(c.tags));
   for (const img of template.content.querySelectorAll("img[src]")) {
     img.dataset.src=img.getAttribute("src");
@@ -2706,6 +2771,8 @@ function prepareReveals(scene,id) {
   } else if (id==="identity") {
     cue(".result-value",5380);cue(".result-text > span",5630);
     cue(".story-leaders li",5840,200,"slide");cue(".story-context",6960);
+  } else if (id==="mirror") {
+    cue(".mirror-portrait figcaption",650);cue(".mirror-rate, .mirror-sample",1250);cue(".mirror-record",1830);
   } else if (id==="matchup" || id==="tough-legend") {
     cue(".result-value",1150);cue(".duel-count",1450);
     cue(".meeting-strip li",1610,130,"slide");cue(".story-context",2210);
@@ -2800,7 +2867,7 @@ function prepareDeck() {
   }
   idle(prepare);
 }
-function selectChapter(index) {
+function selectChapter(index,atEnd=false) {
   if (activeScene) {
     if (activeScene.dataset.reveal==="playing") activeScene.dataset.reveal="paused";
     activeScene.inert=true;
@@ -2819,7 +2886,10 @@ function selectChapter(index) {
     else button.removeAttribute("aria-current");
     button.toggleAttribute("data-read",i<index);
   }
-  startStoryScene(activeScene);
+  const c=cards[index];
+  startStoryScene(activeScene,atEnd && c.id==="circuit"?mapPages(c.trail)-1:undefined);
+  const last=sceneBeats.get(activeScene)?.at(-1);
+  if(atEnd && c.id!=="circuit" && !motionPreference.matches && last)seekStoryBeat(last);
 }
 function alignDeck() {
   clearTimeout(scrollTimer);
@@ -2831,11 +2901,11 @@ function alignDeck() {
   prepareDeck();
   syncStoryPlayback();
 }
-function showChapter(index) {
+function showChapter(index,atEnd=false) {
   if (!cards[index]) return;
   const from=chapter;
   if (!activeScene || !deckWidth || !shouldAnimateTurn() || index===from) {
-    selectChapter(index);
+    selectChapter(index,atEnd);
     alignDeck();
     return;
   }
@@ -2848,7 +2918,7 @@ function showChapter(index) {
     storyStage.scrollTo({left:source*deckWidth,behavior:"instant"});
   }
   destination=index;
-  selectChapter(index);
+  selectChapter(index,atEnd);
   const left=target*deckWidth;
   if (Math.abs(storyStage.scrollLeft-left)<1) alignDeck();
   else storyStage.scrollTo({left,behavior:"smooth"});
@@ -3056,29 +3126,36 @@ document.fonts.addEventListener("loadingdone", () => {
 function isStoryControl(target){
   return Boolean(target.closest("a, button, input, select, textarea, summary, [role=button]"));
 }
-function turnStory(direction){
-  if(direction<0){
-    showChapter(Math.max(0,chapter-1));
-    return;
+function seekStoryBeat(at){
+  if(at<chapterClock.currentTime){
+    // Finished CSS animations can drop out of getAnimations(). Recreate their timelines before rewinding.
+    activeScene.dataset.reveal="queued";
+    activeScene.getAnimations({subtree:true});
+    activeScene.dataset.reveal="paused";
   }
+  for(const effect of activeScene.getAnimations({subtree:true}))effect.currentTime=at;
+  chapterClock.currentTime=at;
+  syncStoryPlayback();
+}
+function turnStory(direction){
   const c=cards[chapter];
   if(c.id==="circuit"){
-    const next=Number(activeScene.dataset.trailPage)+1;
-    if(next<mapPages(c.trail)){
-      startStoryScene(activeScene,next);
+    const target=Number(activeScene.dataset.trailPage)+direction;
+    if(target>=0 && target<mapPages(c.trail)){
+      startStoryScene(activeScene,target);
       return;
     }
   }else if(!motionPreference.matches && activeScene.dataset.reveal!=="read"){
-    const now=Number(chapterClock?.currentTime || 0);
-    const next=sceneBeats.get(activeScene)?.find(at=>at>now+1);
-    if(next!==undefined){
-      for(const effect of activeScene.getAnimations({subtree:true}))effect.currentTime=next;
-      chapterClock.currentTime=next;
-      syncStoryPlayback();
+    const now=Number(chapterClock?.currentTime || 0),beats=sceneBeats.get(activeScene);
+    const settled=beats.filter(at=>at<=now+1);
+    const target=direction>0?beats.find(at=>at>now+1):settled.length?(settled.at(-2) ?? 0):undefined;
+    if(target!==undefined){
+      seekStoryBeat(target);
       return;
     }
   }
-  if(chapter+1<cards.length)showChapter(chapter+1);
+  if(direction<0)showChapter(Math.max(0,chapter-1),chapter>0);
+  else if(chapter+1<cards.length)showChapter(chapter+1);
   else if(chapterClock && !storyFinished)chapterClock.finish();
 }
 function turnAt(clientX){

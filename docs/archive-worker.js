@@ -251,7 +251,12 @@ const isPlayed = (match) => match.result === "W" || match.result === "L" || matc
 const playedCount = (stats) => stats.W + stats.L + stats.D;
 const rate = (stats) => playedCount(stats) ? stats.W / playedCount(stats) : null;
 const cleanLegend = (name) => String(name || "").normalize("NFKC").toLowerCase().replace(/[—–,]|\s-\s/g," ").replace(/\s+/g," ").trim();
-const sameDeck = (a,b) => !!a && !!b && (a.id && b.id ? a.id === b.id : cleanLegend(a.name) === cleanLegend(b.name));
+function sameDeck(a,b) {
+  if(!a || !b)return false;
+  if(a.id && a.id===b.id)return true;
+  const name=cleanLegend(a.name);
+  return Boolean(name && name===cleanLegend(b.name));
+}
 const shortLegend = (name) => String(name ?? "").split(/,| — /)[0].trim();
 const lastOf = (array) => array[array.length - 1];
 
@@ -314,12 +319,12 @@ function cohort(events) {
 // A published category takes priority over an inferred title on private imports.
 function majorKind(event) {
   const title = String(event.title || "");
-  if (isTeamEvent(event) || /pre[ -]*(?:regional|rq)|showdown|side[ -]*event|last[ -]chance|\bLCQ\b|\btrial\b/i.test(title+" "+(event.category || ""))) return null;
+  if (isTeamEvent(event) || /pre[ -]*(?:regional|rq|rc)|showdown|side[ -]*event|last[ -]chance|\bLCQ\b|\btrial\b/i.test(title+" "+(event.category || ""))) return null;
   const category = String(event.category || "").trim();
   if (category) return /^(regional qualifier|RQ)$/i.test(category) ? "RQ" :
     /^(regional championship|RC)$/i.test(category) ? "RC" : null;
-  if (/\bregional qualifier\b/i.test(title)) return "RQ";
-  if (/\bregional championship\b/i.test(title)) return "RC";
+  if (/\b(?:regional qualifier|RQ)\b/i.test(title)) return "RQ";
+  if (/\b(?:regional championship|RC)\b/i.test(title)) return "RC";
   return null;
 }
 
@@ -413,6 +418,8 @@ function seasonHonors(p) {
   const championships=majorEvents.filter(e=>majorKind(e)==="RC");
   const finishes=majorEvents.filter(e=>positive(e.place) && (!e.field || e.place<=e.field))
     .sort((a,b)=>a.place-b.place || (b.field||0)-(a.field||0) || a.date.localeCompare(b.date));
+  const bestRC=finishes.filter(e=>majorKind(e)==="RC").sort((a,b)=>a.place-b.place || a.date.localeCompare(b.date))[0] || null;
+  const bestRQ=finishes.find(e=>majorKind(e)==="RQ") || null;
   const tops=finishes.filter(e=>e.place<=64);
   const organizer=sumPublished(solo.filter(e=>publishedRecord(e.published) && playedCount(e.published)>0));
   const fromRounds=p.played.length>0;
@@ -436,7 +443,7 @@ function seasonHonors(p) {
     "You earned "+rank+" with "+score+" of 100 Wrapped points. Your match results earned "+winPoints.toFixed(1)+"/34, solo tournament appearances "+activityPoints.toFixed(1)+
     "/12, longest winning streak "+streakPoints+"/6 and best three regional finishes "+majorPoints.toFixed(1)+
     "/48. The highest ranks also require finishes at separate Regional Qualifiers or Championships. Master needs one Top 64, Grandmaster two Top 32s, and Challenger two Top 8s.";
-  return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops,p.mirrors),bestMajor:finishes[0]||null,majorEvents,championships,
+  return {title,titleReason,rank,score,rankReason,tags:seasonTags(solo,majorEvents,championships,tops,p.mirrors),bestMajor:finishes[0]||null,bestRC,bestRQ,majorEvents,championships,
     streak:p.streak,scorecard,rqTop64:tops.filter(e=>majorKind(e)==="RQ")};
 }
 
@@ -461,7 +468,7 @@ function computeProfile(person) {
   const rivalLegends = groups(played,match=>match.rivalDeck ? cleanLegend(match.rivalDeck.name) : null,(_,items)=>items[0].rivalDeck.name);
   const domains = groups(events.flatMap(event=>event.deck?.domains??[]),domain=>domain.toLowerCase(),(_,items)=>items[0]);
   const rivals = groups(played,match=>match.rivalId,(_,items)=>lastOf(items).rival || "Opponent");
-  const mirrors = played.filter(match=>sameDeck(match.ownDeck,match.rivalDeck));
+  const mirrors = played.filter(match=>!match.event.registrationOnly && sameDeck(match.ownDeck,match.rivalDeck));
   const byPhase = groups(played,phaseKey);
   const comparables = cohort(solo);
   const placements = solo.filter(event=>event.place).sort((a,b)=>a.place-b.place);
