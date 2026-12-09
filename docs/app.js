@@ -2901,7 +2901,12 @@ $("collection").onclick=e=>{
 };
 $("progress").onclick=e=>{const b=e.target.closest("button");if(b)showChapter(Number(b.dataset.index));};
 
-$("story-tab").onclick=()=>setView(false);
+$("story-tab").onclick=()=>{
+  if (!cards.length) return;
+  manualPause=motionPreference.matches;
+  selectChapter(0);
+  setView(false);
+};
 $("close-story").onclick=()=>setView(true);
 $("story-dialog").addEventListener("cancel",alignDeck);
 $("story-dialog").addEventListener("click", event => {
