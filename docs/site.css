@@ -531,24 +531,12 @@ body:has(#landing:not([hidden])) > .shell {
 #scope-control select { background: #26252b; min-height: 44px; border-color: #77727f; }
 #all {
   display: grid; align-items: start; gap: clamp(1.5rem,4vw,4rem);
-  grid-template-columns: clamp(18rem,min(32%,calc((100svh - 13rem) * .5625)),23rem) minmax(0,1fr);
+  grid-template-columns: clamp(18rem,min(32%,calc((100svh - 13rem) * 1290 / 2256)),23rem) minmax(0,1fr);
   padding-block: 1rem 2rem;
 }
 .season-card-column { width: 100%; min-width: 0; }
-#card-tabs {
-  display: flex; gap: .35rem; margin-bottom: .65rem; border-bottom: 1px solid var(--campaign-rule);
-}
-#card-tabs button {
-  flex: 1; min-height: 44px; padding: .45rem .25rem; border: 0; border-radius: 0;
-  border-bottom: 2px solid transparent; background: transparent; color: #c9c5cf;
-  font: 600 .95rem/1.2 var(--sans); white-space: nowrap; cursor: pointer;
-}
-#card-tabs button span { margin-left: .25em; font-weight: 400; font-variant-numeric: tabular-nums; }
-#card-tabs button:hover { color: #fff; background: #ffffff08; }
-#card-tabs button[aria-selected="true"] { border-color: var(--campaign-lime); color: var(--campaign-lime); }
-#card-tabs button:focus-visible { outline: 2px solid var(--campaign-lime); outline-offset: -3px; }
 .final-card-preview {
-  width: 100%; aspect-ratio: 9 / 16; display: grid; place-items: center;
+  width: 100%; aspect-ratio: 1290 / 2256; display: grid; place-items: center;
   overflow: hidden; border-radius: .65rem; background: #202630; color: #f3f5ef;
 }
 .final-card-preview:has(img:not([hidden])) { border-radius: 0; background: transparent; }
