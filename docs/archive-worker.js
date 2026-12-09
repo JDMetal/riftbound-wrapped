@@ -205,6 +205,9 @@ function projectTournament(tournament, id, overlay = {}, indexedRows) {
   const last = Array.isArray(tournament.standings) ? tournament.standings : [];
   const finalStanding = indexedRows ? indexedRows.standings.get(id) : last.find(s => String(s?.playerId) === id);
   const registered = positive(overlay.field) ?? positive(tournament.field) ?? (last.length && positive(finalStanding?.rank) && last.length >= finalStanding.rank ? last.length : null);
+  const lat=validNumber(overlay.latitude ?? tournament.latitude ?? tournament.location?.latitude);
+  const lon=validNumber(overlay.longitude ?? tournament.longitude ?? tournament.location?.longitude);
+  const point=lat!=null && lon!=null && Math.abs(lat)<=90 && Math.abs(lon)<=180?{latitude:lat,longitude:lon}:{};
   const deck = readDeck(player.deck);
   if (deck && Array.isArray(overlay.domains)) deck.domains = overlay.domains.filter(asText);
   return {
@@ -213,7 +216,7 @@ function projectTournament(tournament, id, overlay = {}, indexedRows) {
     date:eventDate(overlay.date) || eventDate(tournament.date),place:tournament.resultsFinal===false ? null : positive(player.finalStanding) ?? positive(finalStanding?.rank),field:registered,
     fieldSource:asText(overlay.fieldSource) || asText(tournament.fieldSource) || (registered ? "players in the standings" : null),
     set:asText(overlay.set)||asText(tournament.set),format:asText(overlay.format) || asText(tournament.format),category:asText(overlay.category) || asText(tournament.category),
-    region:asText(tournament.region),city:asText(overlay.city),country:asText(overlay.country),store:asText(overlay.store),
+    ...point,region:asText(tournament.region),city:asText(overlay.city)||asText(tournament.city),country:asText(overlay.country)||asText(tournament.country),store:asText(overlay.store)||asText(tournament.store),
     deck,decklist:overlay.decklist || null,
     points:validNumber(finalStanding?.matchPoints),omw:validNumber(finalStanding?.opponentMatchWinPct ?? player.opponentMatchWinPct),
     gw:validNumber(finalStanding?.gameWinPct),ogw:validNumber(finalStanding?.opponentGameWinPct),
