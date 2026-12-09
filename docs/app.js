@@ -1866,43 +1866,6 @@ function drawSeasonCard(p,s,art,emblem,format,{edition=true}={}) {
   }
 
   function drawSevenByEightLayout() {
-    // The portrait and byline share the top spread. Every size below is in the
-    // same isotropic canvas coordinate system as the vertical edition.
-    const heroTop=edition?98:0, heroEnd=625, artX=459;
-    const copyW=art || emblem?artX-pad-24:span;
-    const finishes=cardFinishes(p);
-    const rule="#baa27766";
-    const rankTop=heroEnd-140;
-    const artW=w-artX;
-    fill(0,0,w,h,base);
-    fill(0,heroTop,w,heroEnd-heroTop,gradient(0,0,artX,0,[[0,"#182c3a"],[1,"#122432"]]));
-    if(art){
-      const focus=s.illustration.exportFocus || [.5,s.illustration.focusY ?? .4];
-      imageBox(art,artX,heroTop,artW,heroEnd-heroTop,true,focus);
-      fill(artX,heroTop,88,heroEnd-heroTop,gradient(artX,0,artX+88,0,[[0,"#122432"],[1,"#12243200"]]));
-    }else if(emblem){
-      const cx=artX+artW*.54,cy=(heroTop+heroEnd)/2;
-      const glow=ctx.createRadialGradient(cx,cy,20,cx,cy,255);
-      glow.addColorStop(0,"#41556b");glow.addColorStop(1,"#172a3a00");
-      fill(artX,heroTop,artW,heroEnd-heroTop,glow);
-      ctx.beginPath();ctx.arc(cx,cy,184,0,Math.PI*2);
-      ctx.strokeStyle="#c1b39744";ctx.lineWidth=1.5;ctx.stroke();
-      imageBox(emblem,cx-158,cy-158,316,316);
-    }
-    if(edition){
-      text("Riftbound Wrapped",pad,28,span*.7,39,paper,600,"left",serif);
-      const wordmarkRight=pad+ctx.measureText("Riftbound Wrapped").width;
-      font(36,600,serif);
-      const yearLeft=w-pad-ctx.measureText(p.year).width;
-      text(String(p.year),w-pad,30,120,36,gold,600,"right",serif);
-      let ruleEnd=yearLeft-24;
-      if(p.premierOnly){
-        text("Premier",ruleEnd,35,115,26,gold,600,"right",sans);
-        ruleEnd-=ctx.measureText("Premier").width+22;
-      }
-      fill(wordmarkRight+24,50,ruleEnd-wordmarkRight-24,1,rule);
-    }
-
     // Balance two-line names and captions by their measured glyph widths.
     function linesFor(value,width,size,weight,family){
       font(size,weight,family);
@@ -1927,59 +1890,88 @@ function drawSeasonCard(p,s,art,emblem,format,{edition=true}={}) {
     function writeLines(layout,x,y,width,color,weight,family){
       layout.lines.forEach((line,i)=>text(line,x,y+i*layout.size*1.03,width,layout.size,color,weight,"left",family));
     }
-    const name=linesFor(p.name,copyW,83,600,serif);
-    const title=linesFor(s.title,copyW,38,600,serif);
-    const bylineY=(heroTop+rankTop-name.height-title.height-12)/2;
-    writeLines(name,pad,bylineY,copyW,paper,600,serif);
-    writeLines(title,pad,bylineY+name.height+12,copyW,gold,600,serif);
-    const smallEmblem=art && emblem;
-    const rankX=pad+(smallEmblem?103:0);
-    if(smallEmblem)imageBox(emblem,pad,rankTop+6,91,96);
-    text("WRAPPED RANK",rankX,rankTop+15,copyW-(rankX-pad),26,gold,600,"left",sans);
-    text(s.rank,rankX,rankTop+47,copyW-(rankX-pad),43,paper,600,"left",serif);
+    const finishes=cardFinishes(p);
+    const tagY=h-44-(badges.length?tagH:metaSize);
+    const placeW=294, eventX=pad+placeW+30, eventW=w-pad-eventX;
+    const results=finishes.map(({event,label})=>{
+      const caption=linesFor(finishes.length===1?event.title:briefEvent(event),eventW,30,500,sans);
+      return {event,label,caption,height:Math.max(76,36+caption.height)};
+    });
+    const resultsH=results.length?results.reduce((sum,r)=>sum+r.height,0)+(results.length-1)*15:34;
+    const resultsY=tagY-37-resultsH, rateY=resultsY-144;
+    const featureEmblem=!art && emblem;
+    const rankW=203, rankX=featureEmblem?w/2:w-pad-rankW/2;
+    const nameW=featureEmblem?span:span-rankW-32;
+    const name=linesFor(p.name,nameW,90,600,serif);
+    const title=linesFor(s.title,nameW,40,600,serif);
+    const signatureEnd=rateY-44, titleY=signatureEnd-title.height, nameY=titleY-5-name.height;
+    const crestY=signatureEnd-158;
+    const firstInk=featureEmblem?nameY:Math.min(nameY,crestY+89);
+    const neutralRankY=firstInk*.72;
 
-    const footerY=h-130, statsY=heroEnd+40, statsH=footerY-statsY-33;
-    const split=artX, resultX=split+38, resultW=w-pad-resultX;
-    const rateW=split-34-pad, single=finishes.length===1;
-    const rateY=statsY+(statsH-214)/2;
-    const recordText=s.hasRate?record(s.scorecard)+" W–L–D":"No match record listed";
-    text("MATCH WIN RATE",pad,rateY,rateW,29,gold,600,"left",sans);
-    const rateSize=text(s.hasRate?s.rate:"—",pad,rateY+39,rateW,106,paper,600,"left",serif);
-
-    if(finishes.length){
-      fill(split,statsY,1.5,statsH,rule);
-      const recordY=rateY+45+rateSize;
-      text(recordText,pad,recordY,rateW,33,muted,500,"left",sans);
-      if(s.hasRate)drawRecordBar(pad,recordY+52,rateW,8);
-      const slot=statsH/finishes.length;
-      finishes.forEach(({event,label},i)=>{
-        const caption=linesFor(single?event.title:briefEvent(event),resultW,30,500,sans);
-        const y=single?rateY:statsY+i*slot+(slot-91-caption.height)/2;
-        text(label,resultX,y,resultW,28,gold,600,"left",sans);
-
-        const [place,field]=finishText(event).split(" of ");
-        const denominator=field?"of "+field:"";
-        font(31,500,sans);
-        const suffixWidth=denominator?ctx.measureText(denominator).width+14:0;
-        const figureSize=fittedSize(place,resultW-suffixWidth,single?88:55,600,serif);
-        ctx.save();ctx.textBaseline="alphabetic";
-        const baseline=y+(single?109:76);
-        text(place,resultX,baseline,resultW-suffixWidth,figureSize,paper,600,"left",serif);
-        const suffixX=resultX+ctx.measureText(place).width+14;
-        if(denominator)text(denominator,suffixX,baseline,resultW-(suffixX-resultX),31,muted,500,"left",sans);
-        ctx.restore();
-        writeLines(caption,resultX,baseline+(single?17:10),resultW,muted,500,sans);
-        if(i)fill(resultX,statsY+i*slot,resultW,1,rule);
-      });
+    // Keep the focal point in the light. The lower wash reaches the same ink
+    // as the results before the cropped illustration ends, even for low faces.
+    fill(0,0,w,h,base);
+    let fadeEnd=rateY+116;
+    if(art){
+      const focus=s.illustration.exportFocus || [.5,s.illustration.focusY ?? .4];
+      const artH=w*art.naturalHeight/art.naturalWidth;
+      const top=Math.min(0,firstInk*.52-artH*focus[1]);
+      ctx.drawImage(art,0,top,w,artH);
+      fadeEnd=Math.min(fadeEnd,top+artH);
     }else{
-      // With no regional placing the W–L–D breakdown uses the full results band.
-      const recordY=rateY+70;
-      text(recordText,resultX,recordY,resultW,41,paper,500,"left",sans);
-      if(s.hasRate)drawRecordBar(resultX,recordY+66,resultW,8);
-      text("No regional finish listed",pad,statsY+statsH-38,span,29,muted,500,"left",sans);
+      const cx=w/2,cy=neutralRankY*.60;
+      const light=ctx.createRadialGradient(cx,cy,30,cx,cy,w*.7);
+      light.addColorStop(0,"#546678");light.addColorStop(.52,"#25384b");light.addColorStop(1,base);
+      fill(0,0,w,h,light);
+      if(emblem){
+        const size=Math.min(426,neutralRankY*.76);
+        imageBox(emblem,cx-size/2,cy-size/2,size,size);
+      }
     }
-    fill(pad,footerY,span,1.5,rule);
-    return footerY+(h-footerY-(badges.length?tagH:metaSize))/2;
+    const inkAt=Math.min(.86,firstInk/fadeEnd);
+    fill(0,0,w,h,gradient(0,0,0,fadeEnd,[
+      [0,"#07142100"],[inkAt*.50,"#07142100"],[inkAt*.75,"#0714212e"],
+      [inkAt,"#071421c4"],[(1+inkAt)/2,"#071421ed"],[1,base]
+    ]));
+    if(edition){
+      fill(0,0,w,174,gradient(0,0,0,174,[[0,"#071421dc"],[.39,"#071421a8"],[1,"#07142100"]]));
+      text("Riftbound Wrapped "+p.year,pad,36,span-(p.premierOnly?145:0),39,paper,600,"left",serif);
+      if(p.premierOnly)text("Premier",w-pad,43,120,28,gold,600,"right",sans);
+    }
+    writeLines(name,pad,nameY,nameW,paper,600,serif);
+    writeLines(title,pad,titleY,nameW,gold,600,serif);
+    if(art && emblem)imageBox(emblem,rankX-70,crestY,140,93);
+    const rankLabelY=featureEmblem?neutralRankY:signatureEnd-62;
+    text("WRAPPED RANK",rankX,rankLabelY,rankW,23,gold,600,"center",sans);
+    text(s.rank,rankX,rankLabelY+28,rankW,35,paper,600,"center",serif);
+
+    const rate=s.hasRate?s.rate:"—";
+    text(rate,pad,rateY,span*.41,100,paper,600,"left",serif);
+    const recordX=pad+ctx.measureText(rate).width+36, recordW=w-pad-recordX;
+    text("MATCH WIN RATE",recordX,rateY+8,recordW,25,gold,600,"left",sans);
+    const recordText=s.hasRate?record(s.scorecard)+" W–L–D":"No match record listed";
+    text(recordText,recordX,rateY+41,recordW,33,paper,500,"left",sans);
+    if(s.hasRate)drawRecordBar(recordX,rateY+84,Math.min(recordW,Math.max(240,ctx.measureText(recordText).width)),5);
+
+    let y=resultsY;
+    for(const {event,label,caption,height} of results){
+      const [place,field]=finishText(event).split(" of ");
+      const denominator=field?"of "+field:"";
+      font(27,500,sans);
+      const suffixW=field?ctx.measureText(denominator).width+12:0;
+      ctx.save();ctx.textBaseline="alphabetic";
+      const baseline=y+height/2+17;
+      text(place,pad,baseline,placeW-suffixW,56,paper,600,"left",serif);
+      const suffixX=pad+ctx.measureText(place).width+12;
+      if(field)text(denominator,suffixX,baseline,placeW-(suffixX-pad),27,muted,500,"left",sans);
+      ctx.restore();
+      text(label,eventX,y,eventW,26,gold,600,"left",sans);
+      writeLines(caption,eventX,y+34,eventW,muted,500,sans);
+      y+=height+15;
+    }
+    if(!results.length)text("No regional finish listed",pad,y,span,29,muted,500,"left",sans);
+    return tagY;
   }
 
   function sparkle(x,y,r) {
