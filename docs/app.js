@@ -983,11 +983,11 @@ editorialStyle.textContent = `
 .story-run,.story-splits{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
 .story-run span,.story-splits span{border:1px solid currentColor;border-radius:.3rem;padding:.27em .39em;font:600 .87rem/1.2 system-ui}
 .story-run span{display:grid;min-width:2.1rem;text-align:center}.story-run small{font:.69rem/1.3 system-ui}
-.story-leaders,.story-timeline{display:grid;gap:.3rem;list-style:none;padding:0;margin:.35rem 0;text-align:left;font:600 .88rem/1.2 Barlow,system-ui}
-.story-leaders li,.story-timeline li{display:flex;align-items:baseline;gap:.6rem;min-width:0}
-.story-leaders .place,.story-timeline time{color:var(--gold,#ffbc65);font-variant-numeric:tabular-nums}
-.story-leaders .place{min-width:1.75em}.story-leaders b,.story-timeline b{overflow-wrap:anywhere}
-.story-leaders li>small{margin-left:auto;white-space:nowrap;font:inherit}.story-timeline time{min-width:7.8em}
+.story-leaders{display:grid;gap:.3rem;list-style:none;padding:0;margin:.35rem 0;text-align:left;font:600 .88rem/1.2 Barlow,system-ui}
+.story-leaders li{display:flex;align-items:baseline;gap:.6rem;min-width:0}
+.story-leaders .place{color:var(--gold,#ffbc65);font-variant-numeric:tabular-nums}
+.story-leaders .place{min-width:1.75em}.story-leaders b{overflow-wrap:anywhere}
+.story-leaders li>small{margin-left:auto;white-space:nowrap;font:inherit}
 .story-position{height:.5rem;border-radius:1rem;background:#f2edd54a;position:relative;margin:.8rem 0}
 .story-position i{position:absolute;height:1.25rem;width:.35rem;border-radius:.3rem;top:-.37rem;background:var(--gold,#ffbc65)}
 .story-source-rows{padding-left:1.25rem}.story-source-rows li{margin:.65rem 0}.story-source-rows small{display:block}.story-source-rows a{text-underline-offset:.16em}
@@ -997,17 +997,27 @@ document.head.appendChild(editorialStyle);
 const editorialMonth = new Intl.DateTimeFormat("en-US",{month:"long",timeZone:"UTC"});
 
 const communityPhotos=[
-  {city:"Singapore",credit:"Justin Ng",id:"55509091771",image:"55509091771_d243c14b1e_z",alt:"A wide view of players filling the tournament hall at Singapore EXPO."},
-  {city:"Utrecht",credit:'Thomas "Xander" Mohamed Robleh',id:"55331914358",image:"55331914358_7926a783e0",alt:"A group of cosplayers gathers beneath the orange arch in Utrecht."},
-  {city:"Los Angeles",credit:"Melissa Libertelli",id:"55554692428",image:"55554692428_e7ec3ea555",alt:"Players on both sides of a long table play their matches at the Los Angeles qualifier."}
+  {city:"Singapore",credit:"Justin Ng",id:"55513220173",image:"55513220173_5358b4412d_z",alt:"A player raises the golden Riftbound trophy on stage in Singapore."},
+  {city:"Utrecht",credit:'Thomas "Xander" Mohamed Robleh',id:"55332187380",image:"55332187380_9c152e3b59_z",alt:"Players gather around cards spread across a playmat in Utrecht."},
+  {city:"Los Angeles",credit:"Melissa Libertelli",id:"55554592186",image:"55554592186_0097e5268d_z",alt:"A player considers the cards in their hand during a match in Los Angeles."}
 ];
 const photoPage=photo=>"https://www.flickr.com/photos/riftbound/"+photo.id+"/";
 
+function tierZeroKind(event) {
+  const category=String(event.category || "").trim();
+  if (/\bpre[\s-]*(?:regional|rq|rc|showdown)|\bside[\s-]*event|\blast[\s-]*chance|\b(?:lcq|trial)\b/i.test([category,event.title].join(" ")))return null;
+  const match=category?/^(?:regional qualifier|regional championship|rq|rc|(?:riftbound )?showdown(?: series)?)$/i.exec(category):
+    /\b(?:regional qualifier|regional championship|rq|rc|showdown)\b/i.exec(event.title);
+  if(!match)return null;
+  if(/showdown/i.test(match[0]))return "Showdown";
+  return /championship|^rc$/i.test(match[0])?"RC":"RQ";
+}
+
 function tournamentTier(event) {
-  const major=majorKind(event);
-  if(major==="RC") return ["championship","Regional Championship"];
-  if(major==="RQ") return ["qualifier","Regional Qualifier"];
-  const category=event.category?.trim(), type=category || event.title;
+  const major=tierZeroKind(event),category=event.category?.trim(),type=category || event.title;
+  if(major==="RC")return ["championship","Regional Championship"];
+  if(major==="RQ")return ["qualifier","Regional Qualifier"];
+  if(major==="Showdown")return ["circuit",category || "Showdown"];
   if(/world championship/i.test(type)) return ["championship",category || "World Championship"];
   if(/summoner skirmish/i.test(type)) return ["skirmish","Summoner Skirmish"];
   if(/nexus night/i.test(type)) return ["local",category || "Nexus Night"];
@@ -1039,7 +1049,7 @@ function editorialRun(rows) {
   const columns=Math.ceil(rows.length/Math.ceil(rows.length/9));
   return '<div class="story-run"'+(rows.length>9?' data-long':'')+' style="--columns:'+columns+'">'+rows.map((m,i)=>{
     const heat=(i+1)/rows.length;
-    return '<span style="--heat:'+heat+';--win:'+i+';--ember:'+Math.round(11+32*heat)+'" title="'+esc(roundName(m))+'">'+esc(m.result)+'<small>R'+fmt(m.round)+'</small></span>';
+    return '<span style="--heat:'+heat+';--win:'+i+';--ember:'+Math.round(12+24*heat)+';--flicker:'+Math.round(1490-590*heat)+'ms;--wind:'+(i%2?-1:1)+'" title="'+esc(roundName(m))+'"><i class="fire-plume" aria-hidden="true"><i class="fire-embers"></i></i>'+esc(m.result)+'<small>R'+fmt(m.round)+'</small></span>';
   }).join("")+'</div>';
 }
 function meetingStrip(matches) {
@@ -1096,59 +1106,26 @@ function mostPlayedStory(p,known) {
 
 // Each row describes observations on real dates. Two Legends on the same day
 // have no documented ordering and remain an unordered observation.
-function legendTimeline(p,known) {
-  const runs=[];
-  for(const [day,events] of groupBy(known,e=>e.date)) {
-    const legends=groups(events,e=>cleanLegend(e.deck.name),(_,entries)=>entries[0].deck.name)
-      .sort((a,b)=>a.value.localeCompare(b.value,"en"));
-    const key=legends.map(g=>g.value).join("|");
-    const previous=runs.at(-1);
-    if(previous?.key===key){previous.end=day;continue;}
-    runs.push({key,start:day,end:day,legend:legends.length===1?legends[0].label:undefined,
-      name:legends.map(g=>shortLegend(g.label)).join(" / ")});
-  }
-  if(runs.length<2)return null;
-  const seen=new Map(), returns=[];
-  let lastSingle=null;
-  for(let i=0;i<runs.length;i++) {
-    const row=runs[i];
-    if(!row.legend)continue;
-    if(seen.has(row.key) && runs[lastSingle].key!==row.key)returns.push([seen.get(row.key),lastSingle,i]);
-    seen.set(row.key,i);
-    lastSingle=i;
-  }
-  const firstReturn=returns[0],last=firstReturn?.[2];
-  const view=firstReturn?firstReturn.map(i=>runs[i]):runs.length<=4?runs:
-    [runs[0],runs[Math.round((runs.length-1)/3)],runs[Math.round(2*(runs.length-1)/3)],runs.at(-1)];
-  const chronology=rows=>'<ol class="story-timeline">'+rows.map(r=>'<li><time>'+esc(date(r.start)+(r.start!==r.end?" – "+date(r.end):""))+
-    '</time><b>'+esc(r.name)+'</b></li>').join("")+"</ol>";
-  const hero=returns.length ? runs[last].name : String(p.legends.length);
-  return {id:"timeline",artLegend:runs[last]?.legend,kicker:"Legend timeline",title:returns.length?"You came back to a familiar Legend":"The Legends you brought",
-    value:hero,unit:returns.length?"back in your deck on "+date(runs[last].start):noun(p.legends.length,"different Legend")+" played",
-    context:(firstReturn?"You played "+runs[firstReturn[1]].name+" in between. ":view.length<runs.length?"The timeline shows a selection of your tournaments. ":"")+legendCoverage(known.length,p.events.length),visual:chronology(view),
-    method:"The timeline follows tournament start dates. Consecutive appearances with the same Legend share a date range. Different Legends played on the same day share a row. A comeback means you played another named Legend between two appearances. We skip tournaments that don’t list your Legend.",
-    evidence:()=>chronology(runs)+knownDeckEvidence(p.events)};
-}
-
-function matchupStory(p) {
-  const known=p.played.filter(m=>m.rivalDeck?.name);
-  const rows=p.rivalLegends.map(g=>({...g,wins:count(g.items).W}));
-  const maxWins=Math.max(0,...rows.map(r=>r.wins));
-  if(!maxWins)return null;
-  const winners=rows.filter(r=>r.wins===maxWins).sort((a,b)=>a.label.localeCompare(b.label,"en"));
-  const representative=winners[0];
-  const wins=representative.items.filter(m=>m.result==="W");
-  const tiedNames=winners.slice(1,4).map(g=>shortLegend(g.label));
-  if(winners.length>4)tiedNames.push(pluralCount(winners.length-4,"other Legend"));
-  const caption=tiedNames.length?"Tied with "+englishList.format(tiedNames)+".":
-    "First recorded win at "+briefEvent(wins[0].event)+".";
-  const detail=()=>table(["Opposing Legend","Wins","Matches","Win rate"],rows.map(r=>[r.label,r.wins,r.length,pct(r.wins/r.length)]));
-  return {id:"matchup",artLegend:representative.label,kicker:"Across the table",title:winners.length>1?"The Legends you beat most":"The Legend you beat most",
-    value:shortLegend(representative.label),unit:pluralCount(maxWins,"match win")+" in "+pluralCount(representative.length,"meeting")+
-      (winners.length>1?" · shared lead":""),
-    context:caption,visual:meetingStrip(representative.items),
-    method:topMatchesMethod+" Your results name the opposing Legend in "+outOf(known.length,p.played.length)+" "+noun(p.played.length,"match","matches")+". The headline counts matches won against each Legend. Equal totals share first place.",
-    evidence:()=>detail()+editorialRoundRows(known)};
+function legendDuel(p,outcome) {
+  const wins=outcome==="W", metric=wins?"win rate":"loss rate";
+  const rows=p.rivalLegends.map(group=>({...group,total:count(group.items)[outcome]}))
+    .filter(row=>row.length>=3 && row.total>=2 && row.total*3>=row.length*2)
+    .sort((a,b)=>b.total*a.length-a.total*b.length || b.length-a.length || a.label.localeCompare(b.label,"en"));
+  if(!rows.length)return null;
+  const leader=rows[0],ratio=leader.total/leader.length;
+  const ties=rows.filter(row=>row!==leader && row.total===leader.total && row.length===leader.length);
+  const names=ties.slice(0,3).map(row=>shortLegend(row.label));
+  if(ties.length>3)names.push(pluralCount(ties.length-3,"other Legend"));
+  const first=leader.items.find(m=>m.result===outcome);
+  const caption=names.length?"Tied with "+englishList.format(names)+".":"First "+(wins?"win":"loss")+" at "+briefEvent(first.event)+".";
+  return {id:wins?"matchup":"tough-legend",artLegend:leader.label,kicker:"Across the table",
+    title:wins?"The Legend you beat most":"Your toughest Legend",value:shortLegend(leader.label),
+    unit:pct(ratio)+" "+metric+" · "+leader.total+" of "+pluralCount(leader.length,"match","matches"),
+    context:caption,visual:meetingStrip(leader.items),
+    method:topMatchesMethod+" A Legend needs three completed matches and at least two thirds "+(wins?"wins":"losses")+
+      ". Draws count towards meetings. The highest "+metric+" leads, followed by the larger match sample. Identical records share the lead.",
+    evidence:()=>table(["Opposing Legend",wins?"Wins":"Losses","Matches",wins?"Win rate":"Loss rate"],
+      rows.map(row=>[row.label,row.total,row.length,pct(row.total/row.length)]))+editorialRoundRows(leader.items)};
 }
 
 function briefEvent(event){
@@ -1156,33 +1133,31 @@ function briefEvent(event){
   if(major && (place.level==="city" || place.code))return major+" "+place.label;
   return event.title;
 }
-function lossLeaderStory(p,opponent) {
-  const all=p.played.filter(m=>opponent ? m.rivalId && m.rival && !/^unknown(?: opponent)?$/i.test(m.rival) : m.rivalDeck?.name);
-  const by=opponent ? m=>m.rivalId : m=>cleanLegend(m.rivalDeck.name);
-  const rows=[...groupBy(all,by)].map(([key,items])=>({
-    key,items,label:opponent?items.at(-1).rival:items[0].rivalDeck.name,losses:count(items).L
-  })).filter(row=>opponent ? row.items.length>=3 && row.losses>=2 : row.losses>0)
+function opponentStory(p) {
+  const all=p.played.filter(m=>m.rivalId && m.rival && !/^unknown(?: opponent)?$/i.test(m.rival));
+  const rows=[...groupBy(all,m=>m.rivalId)].map(([key,items])=>({
+    key,items,label:items.at(-1).rival,losses:count(items).L
+  })).filter(row=>row.items.length>=3 && row.losses>=2)
     .sort((a,b)=>b.losses-a.losses || a.label.localeCompare(b.label,"en") || String(a.key).localeCompare(String(b.key),"en"));
   if(!rows.length)return null;
   const tied=rows.filter(row=>row.losses===rows[0].losses);
-  const leader=opponent?tied.find(row=>row.items.some(m=>legendBackdrop(m.rivalDeck?.name))):tied[0];
+  const leader=tied.find(row=>row.items.some(m=>legendBackdrop(m.rivalDeck?.name)));
   if(!leader)return null;
-  const name=row=>opponent?row.label:shortLegend(row.label);
-  const draws=tied.filter(g=>g!==leader).slice(0,2).map(name);
+  const draws=tied.filter(g=>g!==leader).slice(0,2).map(row=>row.label);
   if(tied.length>3)draws.push(pluralCount(tied.length-3,"other"));
   const tie=draws.length?"Tied with "+englishList.format(draws)+". ":"";
   const meetings=[...new Set(leader.items.map(m=>m.event))];
   const events=meetings.slice(0,4).map(briefEvent);
   if(meetings.length>4)events.push(pluralCount(meetings.length-4,"other tournament"));
   const decks=groups(leader.items,m=>m.rivalDeck?.name && cleanLegend(m.rivalDeck.name),(_,ms)=>ms.at(-1).rivalDeck.name);
-  const deck=opponent?decks.find(d=>legendBackdrop(d.label)).label:leader.label;
-  return {id:opponent?"nemesis":"tough-legend",artLegend:deck,kicker:opponent?"Season nemesis":"Across the table",
-    title:opponent?"Your toughest opponent":"Your toughest Legend",value:name(leader),
+  const deck=decks.find(d=>legendBackdrop(d.label)).label;
+  return {id:"nemesis",artLegend:deck,kicker:"Season nemesis",
+    title:"Your toughest opponent",value:leader.label,
     unit:pluralCount(leader.losses,"match loss","match losses")+" in "+pluralCount(leader.items.length,"meeting"),
-    context:tie+(opponent?"You met at "+englishList.format(events)+". Their recorded Legend was "+shortLegend(deck)+".":series(leader.items)+" against "+name(leader)+" in completed matches."),
+    context:tie+"You met at "+englishList.format(events)+". Their recorded Legend was "+shortLegend(deck)+".",
     visual:meetingStrip(leader.items),method:topMatchesMethod+" The highest number of match losses leads. Equal totals share first place."+
-      (opponent?" An opponent needs at least three meetings and two wins against you. The portrait uses their most frequently recorded Legend in those meetings.":""),
-    evidence:()=>table([opponent?"Opponent":"Opposing Legend","Meetings","Match losses"],rows.map(r=>[r.label,r.items.length,r.losses]))+
+      " An opponent needs at least three meetings and two wins against you. The portrait uses their most frequently recorded Legend in those meetings.",
+    evidence:()=>table(["Opponent","Meetings","Match losses"],rows.map(r=>[r.label,r.items.length,r.losses]))+
       editorialRoundRows(leader.items)};
 }
 
@@ -1263,22 +1238,23 @@ function editorialStories(p) {
   const known=events.filter(e=>e.deck?.name);
   const artMethod="A main-event Regional Championship result unlocks alternate Legend art when that printing exists. Otherwise, you’ll see the standard art.";
   const opening={id:"opening",kicker:"Season introduction",title:"Riftbound Wrapped",count:total,opponents:p.rivals.length};
-  const circuit={id:"circuit",kicker:"Tournament timeline",title:"Your tournament trail",events};
+  const topEvents=events.filter(tierZeroKind);
+  const circuit={id:"circuit",kicker:"Tournament timeline",title:"Your tournament trail",tierZero:topEvents.length>0,events:topEvents.length?topEvents:events};
   const regional=regionalStory(p),streak=streakStory(p);
   const identity=mostPlayedStory(p,known);
-  const chapters=[legendTimeline(p,known),matchupStory(p),lossLeaderStory(p,false),lossLeaderStory(p,true),streak,regional].filter(Boolean);
+  const chapters=[legendDuel(p,"W"),legendDuel(p,"L"),opponentStory(p),streak,regional].filter(Boolean);
   const other=otherSeasonStories(p);
   const championship=Boolean(regional);
   const rich=total>=3 || p.played.length>=8;
   const wanted=total===1?(p.played.length>=4?3:2):rich?Math.min(8,Math.max(4,chapters.length+(championship?0:1))):3;
   const homeBase=p.stores[0]?.length>=total*.6;
   const topFinish=p.honors.bestMajor && p.honors.bestMajor.place<=64;
-  const sortPriority=c=>({regional:110,timeline:100,identity:95,streak:90,matchup:85,"tough-legend":80,nemesis:75,
+  const sortPriority=c=>({regional:110,identity:95,streak:90,matchup:85,"tough-legend":80,nemesis:75,
     finish:p.honors.bestMajor?73:62,home:homeBase && !topFinish?74:69,calendar:60,scorecard:55}[c.id]);
-  const order={opening:0,calendar:1,home:2,identity:3,timeline:4,scorecard:5,matchup:6,"tough-legend":7,nemesis:8,streak:9,finish:10,regional:11};
+  const order={opening:0,calendar:1,home:2,identity:3,scorecard:5,matchup:6,"tough-legend":7,nemesis:8,streak:9,finish:10,regional:11};
   const selected=[...chapters,...other].sort((a,b)=>sortPriority(b)-sortPriority(a)).slice(0,wanted).sort((a,b)=>order[a.id]-order[b.id]);
   const highlightIds=[regional && "regional",topFinish && "finish",p.streak.length>=5 && "streak",
-    p.legends.length>=4 && "timeline",homeBase && "home",p.streak.length>=2 && "streak"];
+    homeBase && "home",p.streak.length>=2 && "streak"];
   const highlight=highlightIds.map(id=>selected.find(c=>c.id===id)).find(Boolean);
   if(highlight && selected.at(-1)!==highlight){
     selected.splice(selected.indexOf(highlight),1);
@@ -2063,12 +2039,12 @@ function legendRoulette(p,art){
 let wheelFrame=0;
 function syncLegendWheel(scene,running){
   cancelAnimationFrame(wheelFrame);
-  if(!running || scene?.dataset.chapter!=="identity" || scene.dataset.reveal!=="playing")return;
+  if(scene?.dataset.chapter!=="identity" || !["playing","paused"].includes(scene.dataset.reveal))return;
   const track=scene.querySelector(".roulette-track");
   if(!track)return;
   const prints=track.children;
   function paint(){
-    if(scene!==activeScene || scene.dataset.reveal!=="playing")return;
+    if(scene!==activeScene)return;
     const spin=track.getAnimations()[0];
     if(!spin)return;
     const matrix=getComputedStyle(track).transform;
@@ -2080,7 +2056,7 @@ function syncLegendWheel(scene,running){
       print.style.transform="perspective(85cqw) translateY("+(distance*2.7)+"cqw) rotateY("+(-side*29)+"deg) scale("+(1-distance*.11)+")";
       print.style.setProperty("--shade",distance*.23);
     }
-    if(spin.playState!=="finished")wheelFrame=requestAnimationFrame(paint);
+    if(running && spin.playState!=="finished")wheelFrame=requestAnimationFrame(paint);
   }
   wheelFrame=requestAnimationFrame(paint);
 }
@@ -2099,20 +2075,20 @@ function streetPortrait(c,art){
   if(won){
     const crownX=Math.max(30*scale,Math.min(252-30*scale,x));
     const crownY=Math.max(32*scale,y-22*scale);
-    const medalX=Math.max(22*scale,Math.min(252-22*scale,x+(x>140?-27:27)*scale));
-    const medalY=Math.min(300,y+46*scale);
     paint='<g transform="translate('+crownX+' '+crownY+') rotate(-11) scale('+scale+')">'+
       '<path class="crown-wash" d="M-27 -17l17 9 10-19 10 16 19-16-5 35-45 3z"/>'+
       '<path class="ink-stroke" pathLength="1" d="M-25 3l-5-27 18 12 11-22 12 22 19-13-7 31z M-20 11l41-4"/>'+
-      '<path class="spark-stroke" d="m-31-31-5-5m33-4 1-7m34 14 6-4"/></g>'+
-      '<g transform="translate('+medalX+' '+medalY+') rotate(9) scale('+scale+')"><path class="medal-ribbon" d="m-11 0-5 23 10-6 7 5 5-23 5 21 5-6 8 2-8-24z"/>'+
-      '<circle class="medal-disc" r="13"/><path class="medal-star" d="m0-8 2.4 5 5.7.7-4.1 4 1 5.6-5-2.7-5 2.7 1-5.6-4.1-4 5.7-.7z"/></g>';
+      '</g>';
   } else {
     paint=inkCross(x1,y1,span*.36,-12)+(x1===x2 && y1===y2?"":inkCross(x2,y2,span*.38,10))+
       '<g transform="translate('+Math.min(223,x+span*.60)+' '+(y+span*.74)+') rotate(-17)"><path class="spark-stroke" d="m-9 2 11-3m-8 9 14-4"/><circle class="paint-tail" cx="12" cy="0" r="1.7"/></g>';
   }
+  // Set the brush marks in the frame so both sides remain visible on narrow crops.
+  const strokes=['M5 26 Q11 29 17 35','M2 42 Q9 42 15 44','M5 58 Q11 54 16 53']
+    .map((d,i)=>'<path d="'+d+'" pathLength="1" style="--ray:'+i+'"/>').join("");
+  const rays=won?'<svg class="victory-rays" viewBox="0 0 100 100" preserveAspectRatio="none"><g>'+strokes+'</g><g transform="translate(100 0) scale(-1 1)">'+strokes+'</g></svg>':"";
   return '<div class="duel-stage" aria-hidden="true"><div class="duel-print" style="--eye-x:'+x/252+';--eye-y:'+y/329+'">'+
-    '<img src="'+esc(art.src)+'" alt="" data-printing="'+esc(art.printing)+'"><svg class="duel-ink" viewBox="0 0 252 329" preserveAspectRatio="none">'+paint+'</svg></div></div>';
+    '<img src="'+esc(art.src)+'" alt="" data-printing="'+esc(art.printing)+'"><svg class="duel-ink" viewBox="0 0 252 329" preserveAspectRatio="none">'+paint+'</svg></div>'+rays+'</div>';
 }
 
 function duelChapter(c,art){
@@ -2204,7 +2180,7 @@ function passportPages(trail){return Math.max(1,Math.ceil(trail.countries.length
 function mapPages(trail){return trail.stops.length+passportPages(trail);}
 
 function mapScene(c,p){
-  return '<header class="atlas-heading"><p class="edition-line">'+esc(p.year)+(p.premierOnly?' · Premier circuit':' · Season circuit')+'</p>'+
+  return '<header class="atlas-heading"><p class="edition-line">'+esc(p.year)+(c.tierZero?' · Tier 0 circuit':p.premierOnly?' · Premier circuit':' · Season circuit')+'</p>'+
     '<h2 id="chapter-title">Your tournament trail</h2></header>'+
     '<div class="atlas-chart" aria-hidden="true"><svg viewBox="0 0 720 320" preserveAspectRatio="xMidYMid meet"><g class="map-camera">'+
     '<image href="'+esc(cardLibrary.story.world)+'" width="720" height="320"/><path class="map-grid" d="'+
@@ -2213,11 +2189,11 @@ function mapScene(c,p){
     '<span class="map-north">N <i></i></span><span class="map-locator"></span></div>'+
     '<section class="atlas-page"></section><div class="atlas-nav"><span class="trail-range"></span>'+
     '<button type="button" class="passport-jump" data-passport>Passport</button>'+
-    '<button type="button" data-page-step="-1" aria-label="Previous stop">‹</button>'+
+    '<button type="button" data-page-step="-1" aria-label="Previous story">‹</button>'+
     '<button type="button" data-page-step="1" aria-label="Next stop">›</button></div>';
 }
 const tierColors={championship:"#ffce75",qualifier:"#ceadff",skirmish:"#99d2ff",local:"#90e0bf",circuit:"#ffac95",other:"#c7d7de"};
-function mapLayers(scene,stops,current,summary){
+function mapLayers(scene,stops,current,summary,entering){
   const end=summary?stops.length:current+1,visible=stops.slice(0,end);
   const geo=visible.filter(s=>s.place.level);
   const camera=scene.querySelector(".map-camera");
@@ -2226,7 +2202,7 @@ function mapLayers(scene,stops,current,summary){
   const [x,y]=place?.level?mapPoint(place):[360,160];
   camera.ownerSVGElement.setAttribute("preserveAspectRatio",summary?"xMidYMid meet":"xMidYMid slice");
   const dx=360-zoom*x,dy=160-zoom*y;
-  const before=camera.isConnected?getComputedStyle(camera).transform:null;
+  const before=entering?"none":camera.isConnected?getComputedStyle(camera).transform:null;
   for(const a of camera.getAnimations())a.cancel();
   camera.style.transform='translate('+dx+'px,'+dy+'px) scale('+zoom+')';
   if(before && !motionPreference.matches && !manualPause && scene===activeScene){
@@ -2298,17 +2274,17 @@ function passport(trail,page){
   return '<div class="passport-book"><p class="passport-total">'+total+'</p>'+
     (stamps?'<ul class="passport-stamps">'+stamps+'</ul>':'')+(unknown?'<p class="unlocated-note">'+esc(pluralCount(unknown,"event"))+' without a recorded country.</p>':'')+'</div>';
 }
-function fillMapPage(scene,c,page){
+function fillMapPage(scene,c,page,entering=false){
   const trail=c.trail,n=trail.stops.length,isSummary=page>=n;
   scene.dataset.trailPage=page;
   scene.toggleAttribute("data-passport",isSummary);
   scene.querySelector(".atlas-heading h2").textContent=isSummary?"Your tournament passport":"Your tournament trail";
   scene.querySelector(".atlas-page").innerHTML=isSummary?passport(trail,page-n):stopTicket(trail.stops[page]);
-  mapLayers(scene,trail.stops,page,isSummary);
+  mapLayers(scene,trail.stops,page,isSummary,entering);
   const total=mapPages(trail);
   scene.querySelector(".trail-range").textContent=isSummary?(passportPages(trail)>1?"Passport "+(page-n+1)+" / "+passportPages(trail):pluralCount(n,"tournament")):"Stop "+(page+1)+" / "+n;
   scene.querySelector("[data-passport].passport-jump").textContent=isSummary?"View route":"Passport";
-  for(const b of scene.querySelectorAll("[data-page-step]"))b.setAttribute("aria-disabled",String(b.dataset.pageStep==="-1"?page===0:page===total-1));
+  scene.querySelector('[data-page-step="1"]').setAttribute("aria-label",page===total-1?"Next story":isSummary?"Next passport page":"Next stop");
   const awards=scene.querySelector(".chapter-awards");
   if(awards){
     const tags=isSummary?c.tags:c.tags.filter(tag=>["local-champion","rq-winner","regional-top-eight","regional-finalist","rq-competitor"].includes(tag.kind) && tag.events.some(e=>e.key===trail.stops[page].event.key));
@@ -2491,13 +2467,13 @@ function openingPortrait(c,p){
     '<div><dt>'+(c.opponents?esc(noun(c.opponents,"opponent"))+' on record':"Opponents unlisted")+'</dt><dd>'+(c.opponents?fmt(c.opponents):"—")+'</dd></div></dl></div>';
 }
 function metricChapter(c) {
-  const carriesName = ["identity","matchup","tough-legend","nemesis","timeline"].includes(c.id) && !/^\d+$/.test(c.value);
+  const carriesName = ["identity","matchup","tough-legend","nemesis"].includes(c.id) && !/^\d+$/.test(c.value);
   const valueClass = carriesName ? " fit-name" : String(c.value).length > 9 ? " long-value" : "";
-  const chartFirst=["timeline","calendar","streak"].includes(c.id);
+  const chartFirst=["calendar","streak"].includes(c.id);
   const visual=c.visual?'<div class="story-visual">'+c.visual+'</div>':"";
   return '<header class="chapter-prompt"><p class="story-kicker">'+esc(c.kicker)+'</p><h2 id="chapter-title">'+esc(c.title)+'</h2></header>'+
     '<div class="chapter-result'+(chartFirst?' chart-first':'')+'"><div class="chapter-data">'+
-    (chartFirst?visual:"")+(c.id==="nemesis"?'<div class="duel-player"><b class="fit-name">'+esc(profile.name)+'</b><span>vs.</span></div>':"")+
+    (chartFirst?visual:"")+
     '<div class="result-text"><strong class="result-value'+valueClass+'">'+esc(c.value)+'</strong>'+
     '<span>'+esc(c.unit)+'</span></div>'+(c.percentile?'<p class="championship-percentile">'+esc(c.percentile)+'</p>':"")+(c.field||"")+'</div></div>'+
     '<div class="chapter-copy">'+(chartFirst?"":visual)+'<p class="story-context">'+esc(c.context)+'</p></div>';
@@ -2625,6 +2601,7 @@ function fitNames(root) {
 }
 const storyStage=$("stage");
 const sceneCache=new Map();
+const sceneBeats=new WeakMap();
 let activeScene, deckWidth=0, destination=null, scrolling=false, touching=false;
 let route=[], stops=[], scrollTimer=0, prepGeneration=0;
 
@@ -2688,17 +2665,17 @@ function chapterScene(index) {
     fillMapPage(scene,c,0);
     scene.querySelector(".atlas-nav").addEventListener("click",event=>{
       const button=event.target.closest("button");
-      if(!button || button.getAttribute("aria-disabled")==="true" || scene!==activeScene)return;
-      manualPause=true;
-      const page=Number(scene.dataset.trailPage);
-      const next=button.hasAttribute("data-passport")?(page<c.events.length?c.events.length:0):page+Number(button.dataset.pageStep);
-      startStoryScene(scene,next);
+      if(!button || scene!==activeScene)return;
+      if(button.hasAttribute("data-passport")){
+        const page=Number(scene.dataset.trailPage)<c.events.length?c.events.length:0;
+        startStoryScene(scene,page);
+      }else turnStory(Number(button.dataset.pageStep));
     });
   }
   for(const img of scene.querySelectorAll(".community-print img")) {
     img.addEventListener("error",()=>{img.closest("figure").dataset.unavailable="";});
   }
-  scene.querySelectorAll(".chapter-portrait figcaption b, .story-leaders b, .story-timeline b").forEach(label => label.classList.add("fit-name"));
+  scene.querySelectorAll(".chapter-portrait figcaption b, .story-leaders b").forEach(label => label.classList.add("fit-name"));
   const title=scene.querySelector("#chapter-title");
   title.removeAttribute("id");
   title.dataset.storyTitle="";
@@ -2733,18 +2710,20 @@ function prepareReveals(scene,id) {
     cue(".result-value",1150);cue(".duel-count",1450);
     cue(".meeting-strip li",1610,130,"slide");cue(".story-context",2210);
   } else if (id!=="circuit" && id!=="final") {
-    const buildsToResult=["timeline","calendar","streak"].includes(id);
+    let contextAt=2250;
+    const buildsToResult=["calendar","streak"].includes(id);
     cue(".result-value",buildsToResult?1650:320,0,id==="finish" || id==="regional"?"stamp":"rise");
     cue(".result-text > span",buildsToResult?1980:730);
     cue(".story-leaders li",1020,210,"slide");
-    cue(".story-timeline li",230,300,"slide");
     if(id==="streak"){
       const wins=scene.querySelectorAll(".story-run > span").length;
-      const interval=Math.min(215,Math.round(2100/Math.max(1,wins-1)));
+      const interval=Math.min(445,Math.round(3800/Math.max(1,wins-1)));
       const totalAt=680+(wins-1)*interval;
       cue(".story-run > span",230,interval,"stamp");
       cue(".result-value",totalAt,0,"stamp");
       cue(".result-text > span",totalAt+230);
+      contextAt=totalAt+590;
+      cue(".chapter-awards",contextAt+240);
     }
     cue(".story-bar i",190,88,"grow");
     cue(".story-bar b",300,88);
@@ -2754,10 +2733,17 @@ function prepareReveals(scene,id) {
     cue(".field-limits",1090);
     cue(".tie-roster p, .tie-roster li, .tie-roster small",930,180);
     cue(".story-splits > span",1260,190);
-    cue(".story-context",2250);
+    cue(".story-context",contextAt);
     cue(".championship-percentile",1550);
   }
-  cue(".chapter-awards",id==="identity"?7150:id==="circuit"?120:2430);
+  if(id!=="streak")cue(".chapter-awards",id==="identity"?7150:id==="circuit"?120:2430);
+  // A tap lands on a settled reveal, including when playback is paused.
+  const beats=new Set(id==="identity"?[4100,5400]:[]);
+  if(id==="matchup" || id==="tough-legend")beats.add(1150);
+  for(const el of scene.querySelectorAll("[data-beat]")){
+    beats.add(parseFloat(el.style.getPropertyValue("--cue"))+450);
+  }
+  sceneBeats.set(scene,[...beats].sort((a,b)=>a-b));
 }
 function setRoute(from,to) {
   const lower=Math.min(from,to), upper=Math.max(from,to);
@@ -2964,26 +2950,26 @@ function syncStoryPlayback() {
   }
 }
 
-function startStoryScene(scene,page=0) {
+function startStoryScene(scene,page) {
   if (chapterClock) {
     chapterClock.onfinish = null;
     chapterClock.cancel();
   }
   storyFinished = false;
-  // Revisited chapters and manual navigation open directly on the complete composition.
-  const firstView=scene.dataset.reveal==="queued" || !scene.hasAttribute("data-reveal");
-  scene.dataset.reveal=manualPause || !firstView?"read":"paused";
+  const entering=page===undefined;
+  if(entering)page=0;
+  // Removing the animation rules resets cached chapters, including direct jumps and native swipes.
+  if(entering){
+    scene.dataset.reveal="queued";
+    scene.getAnimations({subtree:true});
+  }
+  scene.dataset.reveal=motionPreference.matches?"read":"paused";
   const fill = $("progress").children[chapter].firstElementChild;
   const c=cards[chapter];
   const pages=c.id==="circuit"?mapPages(c.trail):1;
-  if(c.id==="circuit" && firstView && !manualPause && !motionPreference.matches){
-    const camera=scene.querySelector(".map-camera");
-    camera.animate([{transform:"none"},{transform:camera.style.transform}],{duration:1060,easing:"cubic-bezier(.27,.06,.18,1)"});
-  }
-  if(c.id==="circuit" && Number(scene.dataset.trailPage)!==page) {
-    fillMapPage(scene,c,page);
+  if(c.id==="circuit"){
+    fillMapPage(scene,c,page,entering);
     fitNames(scene);
-    scene.dataset.reveal=manualPause || motionPreference.matches?"read":"paused";
   }
   chapterClock = fill.animate([{transform:"scaleX("+page/pages+")"},{transform:"scaleX("+(page+1)/pages+")"}],
     {duration:c.id==="circuit"?(page<c.events.length?Math.max(2400,4300-45*c.events.length):6500):Number(scene.dataset.duration),fill:"both",easing:"linear"});
@@ -3065,9 +3051,34 @@ document.fonts.addEventListener("loadingdone", () => {
 function isStoryControl(target){
   return Boolean(target.closest("a, button, input, select, textarea, summary, [role=button]"));
 }
+function turnStory(direction){
+  if(direction<0){
+    showChapter(Math.max(0,chapter-1));
+    return;
+  }
+  const c=cards[chapter];
+  if(c.id==="circuit"){
+    const next=Number(activeScene.dataset.trailPage)+1;
+    if(next<mapPages(c.trail)){
+      startStoryScene(activeScene,next);
+      return;
+    }
+  }else if(!motionPreference.matches && activeScene.dataset.reveal!=="read"){
+    const now=Number(chapterClock?.currentTime || 0);
+    const next=sceneBeats.get(activeScene)?.find(at=>at>now+1);
+    if(next!==undefined){
+      for(const effect of activeScene.getAnimations({subtree:true}))effect.currentTime=next;
+      chapterClock.currentTime=next;
+      syncStoryPlayback();
+      return;
+    }
+  }
+  if(chapter+1<cards.length)showChapter(chapter+1);
+  else if(chapterClock && !storyFinished)chapterClock.finish();
+}
 function turnAt(clientX){
   const bounds=reel.getBoundingClientRect();
-  showChapter(chapter+(clientX<bounds.left+bounds.width/2?-1:1));
+  turnStory(clientX<bounds.left+bounds.width/2?-1:1);
 }
 reel.addEventListener("click",event=>{
   if(!isStoryControl(event.target) && !window.getSelection()?.toString())turnAt(event.clientX);
@@ -3097,7 +3108,7 @@ document.addEventListener("keydown",event=>{
     return;
   }
   const delta={ArrowLeft:-1,ArrowRight:1}[event.key];
-  if(delta){event.preventDefault();showChapter(chapter+delta);}
+  if(delta){event.preventDefault();turnStory(delta);}
 });
 installFinder();
 updatePlayers();
