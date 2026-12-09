@@ -516,7 +516,7 @@ const embedded=new Map(), buckets=new Map(), nameParts=new Map();
 async function readArchive(file,element) {
   let stream;
   if (file) {
-    const response=await fetch(new URL(file,base));
+    const response=await fetch(new URL(file,base),{signal:AbortSignal.timeout(20000)});
     if (!response.ok) throw Error("Archive download failed");
     stream=response.body;
   } else {

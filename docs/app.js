@@ -659,7 +659,7 @@ if(typeof module!=="undefined"&&module.exports){
 
 const finderNormalize=value=>String(value??"").normalize("NFKC").trim().toLowerCase();
 const hasArchive=!!document.querySelector('meta[name="archive-service"]');
-const archiveCachePrefix="riftbound-wrapped:season:v2:";
+const archiveCachePrefix="riftbound-wrapped:season:v3:";
 const pageSize=30;
 const archiveConfig=JSON.parse(document.getElementById("archive-config").textContent);
 let searchRequest, searchDelay, catalogPromise, searchPage;
@@ -671,7 +671,7 @@ let latestLookup;
 
 function firstPagesFor(group) {
   if (!firstPages.has(group)) {
-    const ready=fetch(archiveConfig.quick[group]).then(response=>{
+    const ready=fetch(archiveConfig.quick[group],{signal:AbortSignal.timeout(20000)}).then(response=>{
       if (!response.ok) throw Error("Tournament list unavailable");
       return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json();
     }).catch(()=>{firstPages.delete(group);return null;});
@@ -748,7 +748,7 @@ function prepareSeason(key) {
 }
 function loadTournamentOptions(){
   if(!catalogPromise){
-    const request=hasArchive?fetch("/api/tournaments").then(r=>{if(!r.ok)throw Error();return r.json();}):
+    const request=hasArchive?fetch("/api/tournaments",{signal:AbortSignal.timeout(20000)}).then(r=>{if(!r.ok)throw Error();return r.json();}):
       Promise.resolve(archiveConfig.events);
     catalogPromise=request.then(events=>{tournamentOptions=events;return events;})
       .catch(error=>{catalogPromise=null;throw error;});
@@ -788,7 +788,15 @@ function renderLocalOptions(query){
   $("lookup-results").innerHTML=localOptions(query).join("");
   $("lookup-status").textContent="Search by name, or pick a tournament to see who entered.";
 }
+function offerRetry(message,retry){
+  $("lookup-status").textContent=message;
+  const button=$("lookup-retry");
+  button.hidden=false;
+  button.onclick=()=>{button.hidden=true;retry();};
+}
 function cancelLookup(){
+  $("lookup-retry").hidden=true;
+  $("lookup-retry").onclick=null;
   clearTimeout(searchDelay);
   searchGeneration++;
   searchRequest?.abort();
@@ -849,10 +857,10 @@ async function searchArchive(more=false){
   }catch(error){
     if(error.name==="AbortError"||generation!==searchGeneration)return;
     if(pager)pager.disabled=false;
-    const saved=append?[]:cachedMatches(q,year,event);
+    const saved=!hasArchive || append?[]:cachedMatches(q,year,event);
     if(!append)list.innerHTML=local.join("")+saved.join("");
-    $("lookup-status").textContent=saved.length?"The tournament list is unavailable. You can reopen a saved season below.":
-      "The tournament list could not be opened. Try again.";
+    offerRetry(saved.length?"The tournament list is unavailable. You can reopen a saved season below.":
+      "The tournament list couldn’t load. Check your connection and try again.",()=>searchArchive(Boolean(append)));
   }
 }
 async function openArchive(key,openStory=true){
@@ -862,23 +870,28 @@ async function openArchive(key,openStory=true){
   let data, prepared;
   try{
     if(hasArchive){
-      const res=await fetch("/api/season?key="+encodeURIComponent(key));
+      const res=await fetch("/api/season?key="+encodeURIComponent(key),{signal:AbortSignal.timeout(20000)});
       if(generation!==searchGeneration)return;
       if(res.status===404){$("lookup-status").textContent="We couldn’t find this season. Search for the player again.";return;}
       if(!res.ok)throw Error();
       data=await res.json();
-    }else ({data,profile:prepared}=await prepareSeason(key));
+    }else {
+      ({data,profile:prepared}=await prepareSeason(key));
+      if(generation!==searchGeneration)return;
+      if(!data){$("lookup-status").textContent="We couldn’t find this season. Search for the player again.";return;}
+    }
     if(data?.key!==key || !data.refreshedAt || (!data.events?.length && !data.registrations?.length))throw Error();
     try {if(hasArchive)localStorage.setItem(archiveCachePrefix+key,JSON.stringify(data));} catch {}
   }catch{
     try{
+      if(!hasArchive)throw Error();
       data=JSON.parse(localStorage.getItem(archiveCachePrefix+key));
       if(data?.key!==key || (!data.events?.length&&!data.registrations?.length) || !data.refreshedAt)throw Error();
       data.stale=true;
     }catch{data=null;}
   }
   if(generation!==searchGeneration)return;
-  if(!data){$("lookup-status").textContent="This season could not be opened. Try another name.";return;}
+  if(!data){offerRetry("This season couldn’t load. Check your connection and try again.",()=>openArchive(key,openStory));return;}
   if(!data.events.length){
     $("lookup-status").textContent=data.name+" is on the entry list. No tournament results have been published for this player.";
     $("lookup-results").innerHTML='<ul class="source-list">'+data.registrations.map(r=>'<li>'+link(r.title,r.url)+' · '+esc(r.date)+'</li>').join("")+'</ul>';
@@ -889,29 +902,23 @@ async function openArchive(key,openStory=true){
   switchProfile(data.key,undefined,openStory,prepared);
   $("announce").textContent=data.stale?"Showing the season saved on "+data.refreshedAt.slice(0,10)+".":"Season opened for "+data.name+".";
 }
+function prepareFinderFilters(){
+  loadTournamentOptions().then(()=>{
+    if($("search-dialog").open){searchYears();setTournamentOptions();}
+  }).catch(()=>{});
+}
 function installFinder(){
   const dialog=$("search-dialog");
-  if (!hasArchive && !location.search) {
-    if (archiveConfig.quick) firstPagesFor("initials");
+  if(!hasArchive){
     const warm=()=>askArchive("warm").catch(()=>{});
-    if (archiveConfig.worker) warm();
-    else if (window.requestIdleCallback) requestIdleCallback(warm,{timeout:800});
-    else setTimeout(warm,100);
-  }
-  if (archiveConfig.parts) {
-    $("entry").addEventListener("input",event=>{
-      const q=event.target.value.trim();
-      if (q.length>=2) lookupPlayers({q,year:"",event:"",offset:0}).catch(()=>{});
-    });
+    $("entry").addEventListener("focus",warm,{once:true});
   }
   function openFinder(query="",byTournament=false){
     if (byTournament && archiveConfig.quick) firstPagesFor("rosters");
     cancelLookup();
     $("lookup-year").value="";
     $("lookup-event").value="";
-    loadTournamentOptions().then(()=>{
-      if(dialog.open){searchYears();setTournamentOptions();}
-    }).catch(()=>{});
+    prepareFinderFilters();
     $("lookup-results").replaceChildren();
     $("lookup").value=query;
     const target=$(byTournament?"lookup-event":"lookup");
@@ -934,8 +941,7 @@ function installFinder(){
   });
   $("lookup").addEventListener("input",()=>{
     cancelLookup();
-    if (hasArchive) searchDelay=setTimeout(searchArchive,75);
-    else searchArchive();
+    searchDelay=setTimeout(searchArchive,120);
   });
   $("lookup-year")?.addEventListener("change",()=>{setTournamentOptions();searchArchive();});
   $("lookup-event")?.addEventListener("change",()=>searchArchive());
@@ -980,26 +986,6 @@ function installFinder(){
 
 
 "use strict";
-
-const editorialStyle = document.createElement("style");
-editorialStyle.textContent = `
-.story-bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;align-items:end}
-.story-bar{display:grid;grid-template-rows:1em 45px 1em;text-align:center;align-items:end;font:600 .74rem/1 system-ui}
-.story-bar i{display:block;width:76%;min-height:1px;margin:0 auto;background:currentColor;opacity:.46}
-.story-bar[data-peak] i{opacity:1}.story-bar small{font-size:.68rem}
-.story-run,.story-splits{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
-.story-run span,.story-splits span{border:1px solid currentColor;border-radius:.3rem;padding:.27em .39em;font:600 .87rem/1.2 system-ui}
-.story-run span{display:grid;min-width:2.1rem;text-align:center}.story-run small{font:.69rem/1.3 system-ui}
-.story-leaders{display:grid;gap:.3rem;list-style:none;padding:0;margin:.35rem 0;text-align:left;font:600 .88rem/1.2 Barlow,system-ui}
-.story-leaders li{display:flex;align-items:baseline;gap:.6rem;min-width:0}
-.story-leaders .place{color:var(--gold,#ffbc65);font-variant-numeric:tabular-nums}
-.story-leaders .place{min-width:1.75em}.story-leaders b{overflow-wrap:anywhere}
-.story-leaders li>small{margin-left:auto;white-space:nowrap;font:inherit}
-.story-position{height:.5rem;border-radius:1rem;background:#f2edd54a;position:relative;margin:.8rem 0}
-.story-position i{position:absolute;height:1.25rem;width:.35rem;border-radius:.3rem;top:-.37rem;background:var(--gold,#ffbc65)}
-.story-source-rows{padding-left:1.25rem}.story-source-rows li{margin:.65rem 0}.story-source-rows small{display:block}.story-source-rows a{text-underline-offset:.16em}
-`;
-document.head.appendChild(editorialStyle);
 
 const editorialMonth = new Intl.DateTimeFormat("en-US",{month:"long",timeZone:"UTC"});
 
@@ -1375,7 +1361,7 @@ function bars(rows,label){
     fmt(row.length)+'</b></div>').join("")+'</div>';
 }
 function trail(matches){
-  return '<div class="run-list">'+matches.map(m=>'<span class="chip" data-result="'+m.result+'" title="'+
+  return '<div class="run-list">'+matches.map(m=>'<span class="chip" data-result="'+esc(m.result)+'" title="'+
     esc((m.rival || outcomes[m.result])+" · "+matchScore(m))+'">'+esc(roundName(m))+" · "+
     esc(m.result)+(m.games?" "+esc(matchScore(m)):"")+'</span>').join("")+'</div>';
 }
@@ -2404,7 +2390,9 @@ function initializeLanding() {
     img.alt = "";
     img.draggable = false;
     img.dataset.printing = card.printing || card.code;
-    img.src = card.src;
+    img.decoding = "async";
+    if(card===center) img.fetchPriority="high";
+    img.src = card.preview || card.src;
     const surface = document.createElement("span");
     surface.className = card === center ? "foil-card foil-center" : "foil-card";
     const spectrum = document.createElement("span");
@@ -2555,7 +2543,7 @@ function seasonTagItem(t,index) {
   const label=esc(t.label), content=icon+'<span class="fit-name"'+variants+'>'+esc(style.label)+'</span>';
   if (index===undefined) return '<li title="'+label+'" aria-label="'+label+'"'+colors+'>'+content+'</li>';
   const id="tag-meaning-"+index;
-  return '<li'+colors+'><button type="button" aria-label="'+label+'" aria-describedby="'+id+'"><span class="tag-pill">'+content+
+  return '<li'+colors+'><button type="button" data-tag-name="'+label+'" aria-describedby="'+id+'"><span class="tag-pill">'+content+
     '</span></button><span class="tag-tip" id="'+id+'" role="tooltip" hidden>'+esc(t.reason)+'</span></li>';
 }
 
@@ -2660,19 +2648,27 @@ function fitNames(root) {
     if (ink>width && ink>0) corrections.push([label,size*(width-.25)/ink]);
   }
   for (const [label,size] of corrections) label.style.fontSize=size+"px";
-  for (const label of tagLabels) if (label.getClientRects().length) centerTagInk(label);
+  for (const label of tagLabels) {
+    const button=label.closest("button[data-tag-name]");
+    if(button){
+      const full=button.dataset.tagName,visible=label.textContent;
+      button.setAttribute("aria-label",visible===full?full:visible+" ("+full+")");
+    }
+    if(label.getClientRects().length)centerTagInk(label);
+  }
 }
 const storyStage=$("stage");
 const sceneCache=new Map();
 const sceneBeats=new WeakMap();
 let activeScene, deckWidth=0, destination=null, scrolling=false, touching=false;
-let route=[], stops=[], scrollTimer=0, prepGeneration=0;
+let route=[], stops=[], scrollTimer=0, prepGeneration=0, touchOrigin=null;
 
 function resetStoryDeck() {
   clearTimeout(scrollTimer);
   prepGeneration++;
   destination=null;
   scrolling=touching=false;
+  touchOrigin=null;
   sceneSizeObserver.disconnect();
   activeScene=null;
   sceneCache.clear();
@@ -2903,6 +2899,7 @@ function alignDeck() {
 }
 function showChapter(index,atEnd=false) {
   if (!cards[index]) return;
+  touchOrigin=null;
   const from=chapter;
   if (!activeScene || !deckWidth || !shouldAnimateTurn() || index===from) {
     selectChapter(index,atEnd);
@@ -2935,6 +2932,12 @@ function settleDeck() {
   if (index===undefined || Math.abs(left-slot*deckWidth)>2 || (destination!==null && index!==destination)) return;
   destination=null;
   scrolling=false;
+  if(touchOrigin!==null && Math.abs(index-touchOrigin)>1){
+    // Some mobile browsers carry a fast fling past the first snap point.
+    selectChapter(touchOrigin+Math.sign(index-touchOrigin));
+    alignDeck();
+    return;
+  }
   if (index!==chapter) selectChapter(index);
   if (route.length!==cards.length) alignDeck();
   else prepareDeck();
@@ -2951,6 +2954,7 @@ else {
 storyStage.addEventListener("wheel",event=>{
   if (event.deltaX || event.shiftKey) {
     destination=null;
+    touchOrigin=null;
     readyScene(chapter-1);
     readyScene(chapter+1);
   }
@@ -2960,6 +2964,7 @@ function detail(label,title,html){
   $("detail-title").textContent=title;
   $("detail-content").innerHTML=html;
   $("detail-dialog").showModal();
+  for(const box of $("detail-content").querySelectorAll(".table-wrap")) box.tabIndex=0;
 }
 $("brand-home").onclick=e=>{e.preventDefault();landing();};
 $("back-home").onclick=landing;
@@ -3169,6 +3174,7 @@ reel.addEventListener("click",event=>{
 // the same click as a mouse. The browser suppresses that click after a drag.
 storyStage.addEventListener("touchstart",()=>{
   touching=true;
+  touchOrigin=chapter;
   destination=null;
   readyScene(chapter-1);
   readyScene(chapter+1);
@@ -3192,6 +3198,7 @@ document.addEventListener("keydown",event=>{
   const delta={ArrowLeft:-1,ArrowRight:1}[event.key];
   if(delta){event.preventDefault();turnStory(delta);}
 });
+$("data-info").onclick=()=>$("data-dialog").showModal();
 installFinder();
 updatePlayers();
 const initialParams=new URLSearchParams(location.search);
@@ -3199,18 +3206,38 @@ const openSocialCard=["7x8","4x3"].includes(initialParams.get("card")) && (initi
 if (openSocialCard) document.querySelector('.card-formats input[value="7x8"]').checked=true;
 if(initialParams.has("archive")){
   $("search-dialog").showModal();
+  prepareFinderFilters();
   openArchive(initialParams.get("archive"),!openSocialCard).finally(()=>{if($("reader").hidden && !$("story-dialog").open)initializeLanding();});
 } else {
   const sample=examples.find(p=>p.key===initialParams.get("player"));
   if (sample?.url) {
     const requestedUrl=location.href;
-    fetch(sample.url).then(response=>{
-      if (!response.ok) throw Error("Season unavailable");
-      return response.json();
-    }).then(data=>{
-      Object.assign(sample,data);
-      if (location.href===requestedUrl && !$("search-dialog").open) switchProfile(sample.key,undefined,!openSocialCard);
-    }).catch(()=>{initializeLanding();$("announce").textContent="The season could not be opened. Search for the player to try again.";});
+    const loadSample=async()=>{
+      const generation=searchGeneration;
+      try{
+        const response=await fetch(sample.url,{signal:AbortSignal.timeout(20000)});
+        if(!response.ok)throw Error();
+        const data=await response.json();
+        if(generation!==searchGeneration || location.href!==requestedUrl)return;
+        Object.assign(sample,data);
+        if($("search-dialog").open)$("search-dialog").close();
+        switchProfile(sample.key,undefined,!openSocialCard);
+      }catch{
+        if(generation!==searchGeneration || location.href!==requestedUrl)return;
+        initializeLanding();
+        if(!$("search-dialog").open)$("search-dialog").showModal();
+        prepareFinderFilters();
+        offerRetry("This season couldn’t load. Check your connection and try again.",loadSample);
+      }
+    };
+    loadSample();
   } else if (sample) switchProfile(sample.key,undefined,!openSocialCard);
-  else initializeLanding();
+  else {
+    initializeLanding();
+    if(initialParams.has("player")){
+      $("search-dialog").showModal();
+      prepareFinderFilters();
+      $("lookup-status").textContent="We couldn’t find this season. Search for the player again.";
+    }
+  }
 }
