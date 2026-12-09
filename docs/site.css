@@ -1223,11 +1223,12 @@ dialog .search-result:hover { background: #aeccce12; }
 .atlas-chart {position:relative;isolation:isolate; flex:1 1 0; min-height:0; overflow:hidden; border-block:1px solid #96c9be4d;
   background:radial-gradient(ellipse at 44% 50%,#1b3d45,#122c35 84%);}
 .atlas-chart svg {position:absolute;inset:0;width:100%;height:100%;display:block;}
-.map-camera {transform-origin:0 0;}
-.map-grid {fill:none;stroke:#adcac4;stroke-width:.4;opacity:.34;}
-.map-labels text {fill:#b5cbc3;opacity:.67;text-anchor:middle;font-family:Barlow,sans-serif;letter-spacing:.08em;text-transform:uppercase;}
-.active-location,.map-visits {font:600 4px Barlow,sans-serif;fill:#fff0d2;stroke:#17343b;stroke-width:1.6;paint-order:stroke;stroke-linejoin:round;}
-.map-visits {font-size:7px;fill:#192d33;stroke:#f2d394;stroke-width:2;text-anchor:middle;}
+.map-camera,.map-symbol {transform-origin:0 0;}
+.map-symbol {transform:scale(var(--symbol-scale,1));}
+.map-grid {fill:none;stroke:#adcac4;stroke-width:.6;vector-effect:non-scaling-stroke;opacity:.34;}
+.map-labels text {fill:#c5d8ce;font-size:9px;opacity:.85;text-anchor:middle;font-family:Barlow,sans-serif;letter-spacing:.08em;text-transform:uppercase;}
+.active-location,.map-visits {font:600 12px Barlow,sans-serif;fill:#fff0d2;stroke:#17343b;stroke-width:2.5;paint-order:stroke;stroke-linejoin:round;}
+.map-visits {font-size:8px;fill:#192d33;stroke:#f2d394;stroke-width:2;text-anchor:middle;}
 .map-route path {fill:none;stroke:#f3c477;stroke-width:1.25;stroke-dasharray:3 2;vector-effect:non-scaling-stroke;}
 .map-pin circle {fill:#f4d18e;stroke:#0b2833;stroke-width:1;}
 .stop-pin {fill:#ffcf80;stroke:#1d343b;stroke-width:.7;}
