@@ -956,8 +956,10 @@ function installFinder(){
   });
   $("credits").addEventListener("click",()=>{
     $("art-title").textContent="Art credits";
-    $("art-body").innerHTML=note("Card illustrations and Riftbound artwork belong to Riot Games. Season illustrations use the art from the named Riftbound Legend printing. All season backgrounds are cropped from the published cards in Riot’s gallery. English card printings come from the kshafiei/riftbound-images collection.")+
+    $("art-body").innerHTML=note("Card illustrations and Riftbound artwork belong to Riot Games. Season illustrations use the art from the named Riftbound Legend printing. Legend backgrounds are cropped from the published cards in Riot’s gallery. English card printings come from the kshafiei/riftbound-images collection.")+
       '<p>'+link("Riftbound portal artwork","https://playriftbound.com/en-us/")+' · '+link("League of Legends ranked emblems","https://static.developer.riotgames.com/docs/lol/ranked-emblems-latest.zip")+' · '+link("Cinzel","https://fonts.google.com/specimen/Cinzel")+' · '+link("Barlow","https://fonts.google.com/specimen/Barlow")+'</p>'+
+      '<h3>Community photography</h3><ul class="source-list">'+communityPhotos.map(photo=>
+        '<li>'+link(photo.city+" Regional Qualifier",photoPage(photo))+' · '+esc(photo.credit)+' / UVS Games · Riftbound on Flickr</li>').join("")+'</ul>'+
       '<details><summary>Riftbound Legend artwork</summary><ul class="source-list">'+Object.values(cardLibrary.backdrops).flatMap(a=>
         [a.standard,a.alternate].filter(Boolean).map(p=>'<li>'+link(a.name+" · "+p.variant+" · "+p.printing,p.source)+' · '+esc(p.artist)+'</li>')).join("")+'</ul></details>'+
       '<h3>Card printings</h3><ul class="source-list">'+[...cardLibrary.cards,...cardLibrary.overnumbers].map(a=>'<li>'+link(a.name+" · "+a.code,a.source)+'</li>').join("")+'</ul>';
@@ -989,6 +991,28 @@ editorialStyle.textContent = `
 document.head.appendChild(editorialStyle);
 
 const editorialMonth = new Intl.DateTimeFormat("en-US",{month:"long",timeZone:"UTC"});
+
+const communityPhotos=[
+  {city:"Singapore",credit:"Justin Ng",id:"55509091771",image:"55509091771_d243c14b1e_z",alt:"A wide view of players filling the tournament hall at Singapore EXPO."},
+  {city:"Utrecht",credit:'Thomas "Xander" Mohamed Robleh',id:"55331914358",image:"55331914358_7926a783e0",alt:"A group of cosplayers gathers beneath the orange arch in Utrecht."},
+  {city:"Los Angeles",credit:"Melissa Libertelli",id:"55554692428",image:"55554692428_e7ec3ea555",alt:"Players on both sides of a long table play their matches at the Los Angeles qualifier."}
+];
+const photoPage=photo=>"https://www.flickr.com/photos/riftbound/"+photo.id+"/";
+
+function tournamentTier(event) {
+  const major=majorKind(event);
+  if(major==="RC") return ["championship","Regional Championship"];
+  if(major==="RQ") return ["qualifier","Regional Qualifier"];
+  const category=event.category?.trim(), type=category || event.title;
+  if(/world championship/i.test(type)) return ["championship",category || "World Championship"];
+  if(/summoner skirmish/i.test(type)) return ["skirmish","Summoner Skirmish"];
+  if(/nexus night/i.test(type)) return ["local",category || "Nexus Night"];
+  if(/local event/i.test(type)) return ["local",category || "Local event"];
+  if(event.premier || /pre[- ]regional|showdown|(?:circuit|invitational) final|(?:national|major|regional) open|national major|invitational qualifier/i.test(type)) {
+    return ["circuit",category || "Circuit event"];
+  }
+  return ["other",category || "Tournament"];
+}
 
 function editorialEventRows(events, detail = () => "") {
   return '<ul class="story-source-rows">'+events.map(e=>{
@@ -1226,15 +1250,10 @@ function scorecardEvidence(p) {
 function editorialStories(p) {
   const events=p.events,total=events.length;
   if(!total)return [];
-  const known=events.filter(e=>e.deck?.name),lead=p.legends[0];
-  const ties=lead?p.legends.filter(g=>g.length===lead.length):[];
-  const legendCaption=lead?"You brought "+shortLegend(lead.label)+" to "+pluralCount(lead.length,"tournament")+(ties.length>1?", tied for most played.":"."):"Your tournament results don’t list a Legend.";
+  const known=events.filter(e=>e.deck?.name);
   const artMethod="A main-event Regional Championship result unlocks alternate Legend art when that printing exists. Otherwise, you’ll see the standard art.";
-  const opening={id:"opening",kicker:p.year+" season opener",title:p.name+"’s season",value:String(total),
-    unit:(p.premierOnly?"premier ":"")+(total===1?"tournament played":"tournaments played"),
-    context:(events[0].date===events.at(-1).date?date(events[0].date):date(events[0].date)+" – "+date(events.at(-1).date))+", "+p.year+". "+legendCaption,
-    visual:"",method:"Each tournament in your selected season counts once, including team tournaments. "+legendCoverage(known.length,total)+" "+legendMethod+" The cover features your most-played Legend, or the first alphabetically in a tie. If no Legend is listed, the cover shows the season year. "+artMethod,
-    evidence:()=>knownDeckEvidence(events)};
+  const opening={id:"opening",kicker:"Season introduction",title:"Riftbound Wrapped",count:total,opponents:p.rivals.length};
+  const circuit={id:"circuit",kicker:"Tournament timeline",title:"Your tournament trail",events};
   const regional=regionalStory(p),streak=streakStory(p);
   const chapters=[mostPlayedStory(p,known),legendTimeline(p,known),matchupStory(p),lossLeaderStory(p,false),lossLeaderStory(p,true),streak,regional].filter(Boolean);
   const other=otherSeasonStories(p);
@@ -1263,7 +1282,7 @@ function editorialStories(p) {
       editorialEventRows(t.events,e=>[e.deck?.name,e.place?finishText(e):"",e.category].filter(Boolean).join(" · "))+'</details>').join(""):"")+
       evidenceHeading("Season appearances and Legends")+knownDeckEvidence(events)+evidenceHeading("Win rate")+scorecardEvidence(p)+
       (h.majorEvents.length?evidenceHeading("Regional Qualifiers and Championships")+editorialEventRows(h.majorEvents,e=>[majorKind(e),e.place?finishText(e):"No finish listed"].join(" · ")):"")};
-  return [opening,...selected,final];
+  return [opening,circuit,...selected,final];
 }
 
 
@@ -2105,16 +2124,12 @@ function portraitSummary(p){
   const {scorecard,bestMajor,rank,tags}=p.honors;
   const lead=p.legends[0];
   const tied=lead && p.legends.filter(g=>g.length===lead.length).length>1;
-  const known=p.legends.reduce((n,g)=>n+g.length,0);
   return {
     illustration:backgroundForProfile(p),
     legend:lead?.label || "",
     legendLabel:tied?"Tied for most played":"Most-played Legend",
-    legendSample:lead?outOf(lead.length,known)+" "+noun(known,"tournament")+" with a Legend listed":"",
     period:seasonPeriod(p),
     title:p.honors.title,rank,emblem:cardLibrary.emblems[rank],tags,
-    tournamentCount:fmt(p.events.length),
-    tournamentLabel:(p.premierOnly?"premier ":"")+"tournament"+(p.events.length===1?"":"s")+" played",
     scorecard, rate:pct(scorecard.rate),
     hasRate:scorecard.sample>0,
     scoreLabel:scorecard.sample?recordWords(scorecard):"No match record listed",
@@ -2132,14 +2147,40 @@ function storyBackdrop(art, neutralYear) {
 function storyPortrait(caption) {
   return '<figure class="chapter-portrait">'+(caption?'<figcaption>'+caption+'</figcaption>':'')+'</figure>';
 }
-function openingPortrait(c,s){
-  const caption=s.legend
-    ? '<span>'+esc(s.legendLabel)+'</span><b>'+esc(s.legend)+'</b><small>'+esc(s.legendSample)+'</small>'
-    : '<span>No Legend listed</span>';
-  return storyPortrait(caption)+
-    '<div class="chapter-copy"><p class="story-kicker">'+esc(c.kicker)+'</p><h2 id="chapter-title">'+esc(c.title)+'</h2>'+
-    '<div class="opening-total"><strong>'+esc(s.tournamentCount)+'</strong><span>'+esc(s.tournamentLabel)+'</span></div>'+
-    '<p class="season-period">'+esc(s.period)+'</p></div>';
+function openingPortrait(c,p){
+  const photos=communityPhotos.map(photo=>'<figure class="community-print"><a href="'+photoPage(photo)+'" target="_blank" rel="noopener noreferrer">'+
+    '<img src="https://live.staticflickr.com/65535/'+photo.image+'.jpg" alt="'+esc(photo.alt)+'" referrerpolicy="no-referrer">'+
+    '<span class="print-caption">'+esc(photo.city)+' <span aria-hidden="true">↗</span></span></a></figure>').join("");
+  return '<header class="season-intro"><p class="edition-line">'+(String(p.year)==="2026"?"Season One":"Season Wrapped")+' <span>'+esc(p.year)+'</span></p>'+
+    '<h2 id="chapter-title">Riftbound <em>Wrapped</em></h2></header>'+
+    '<div class="community-collage" role="group" aria-label="Scenes from the Riftbound community">'+photos+'</div>'+
+    '<div class="intro-signature"><p class="edition-line">Your '+(p.premierOnly?'premier ':'')+'season</p><p class="intro-player fit-name">'+esc(p.name)+'</p>'+
+    '<dl class="intro-counts"><div><dt>'+esc(noun(c.count,"tournament"))+' played</dt><dd>'+fmt(c.count)+'</dd></div>'+
+    '<div><dt>'+(c.opponents?esc(noun(c.opponents,"opponent"))+' on record':"Opponents unlisted")+'</dt><dd>'+(c.opponents?fmt(c.opponents):"—")+'</dd></div></dl></div>';
+}
+const tournamentsPerPage=4;
+function tournamentTrail(c,p){
+  return '<header class="trail-heading"><p class="edition-line">'+esc(p.year)+(p.premierOnly?' · Premier':' · Season circuit')+'</p>'+
+    '<h2 id="chapter-title">'+esc(c.title)+'</h2></header><ol class="trail-stops" aria-label="Tournaments in chronological order"></ol>'+
+    '<div class="trail-pager"><span class="trail-range" aria-live="off"></span>'+
+    (c.events.length>tournamentsPerPage?'<button type="button" data-page-step="-1" aria-label="Earlier tournaments">‹</button>'+
+    '<button type="button" data-page-step="1" aria-label="Later tournaments">›</button>':'')+'</div>';
+}
+function fillTrailPage(scene,events,page){
+  const start=page*tournamentsPerPage, batch=events.slice(start,start+tournamentsPerPage);
+  const stops=scene.querySelector(".trail-stops");
+  stops.start=start+1;
+  stops.innerHTML=batch.map((event,i)=>{
+    const [tier,label]=tournamentTier(event);
+    return '<li data-tier="'+tier+'" data-beat="slide" style="--cue:'+(160+i*160)+'ms"><time datetime="'+esc(event.date)+'">'+esc(date(event.date))+'</time>'+
+      '<div class="trail-ticket"><small>'+esc(label)+'</small><b>'+esc(event.title)+'</b></div></li>';
+  }).join("");
+  const range=batch.length===1?String(start+1):(start+1)+"–"+(start+batch.length);
+  scene.querySelector(".trail-range").textContent=events.length===1?"1 tournament":range+" of "+fmt(events.length)+" tournaments";
+  for(const button of scene.querySelectorAll("[data-page-step]")) {
+    button.setAttribute("aria-disabled",String(button.dataset.pageStep==="-1"?start===0:start+batch.length===events.length));
+  }
+  scene.dataset.trailPage=page;
 }
 function metricChapter(c) {
   const carriesName = ["identity","matchup","tough-legend","nemesis","timeline"].includes(c.id) && !/^\d+$/.test(c.value);
@@ -2317,8 +2358,6 @@ function resetStoryDeck() {
 function chapterScene(index) {
   if (sceneCache.has(index)) return sceneCache.get(index);
   const c=cards[index];
-  const special=c.id==="final";
-  const isPortrait=c.id==="opening"||special;
   const scene=document.createElement("div");
   const template=document.createElement("template");
   scene.className="chapter-scene";
@@ -2327,9 +2366,12 @@ function chapterScene(index) {
   const seasonArt=backgroundForProfile(profile);
   const art=c.artLegend===undefined?seasonArt:legendBackdrop(c.artLegend,
     c.artLegend===profile.legends[0]?.label && !["matchup","tough-legend"].includes(c.id) && seasonArt?.variant==="alternate");
-  if (isPortrait) {
-    const summary=portraitSummary(profile);
-    template.innerHTML=storyBackdrop(art,profile.year)+(special?closingPortrait(summary):openingPortrait(c,summary));
+  if(c.id==="opening") {
+    template.innerHTML=openingPortrait(c,profile);
+  } else if(c.id==="circuit") {
+    template.innerHTML=tournamentTrail(c,profile);
+  } else if(c.id==="final") {
+    template.innerHTML=storyBackdrop(art,profile.year)+closingPortrait(portraitSummary(profile));
   } else {
     template.innerHTML=storyBackdrop(art)+metricChapter(c);
     if (c.id === "identity") {
@@ -2345,8 +2387,19 @@ function chapterScene(index) {
     img.decoding="async";
   }
   scene.append(template.content);
+  if(c.id==="circuit") {
+    fillTrailPage(scene,c.events,0);
+    scene.querySelector(".trail-pager").addEventListener("click",event=>{
+      const button=event.target.closest("[data-page-step]");
+      if(!button || button.getAttribute("aria-disabled")==="true" || scene!==activeScene)return;
+      manualPause=true;
+      startStoryScene(scene,Number(scene.dataset.trailPage)+Number(button.dataset.pageStep));
+    });
+  }
+  for(const img of scene.querySelectorAll(".community-print img")) {
+    img.addEventListener("error",()=>{img.closest("figure").dataset.unavailable="";});
+  }
   scene.querySelectorAll(".chapter-portrait figcaption b, .story-leaders b, .story-timeline b").forEach(label => label.classList.add("fit-name"));
-  if (c.id === "opening") scene.querySelector("#chapter-title").classList.add("fit-name");
   const title=scene.querySelector("#chapter-title");
   title.removeAttribute("id");
   title.dataset.storyTitle="";
@@ -2370,9 +2423,12 @@ function prepareReveals(scene,id) {
     });
   }
   if (id==="opening") {
-    cue(".opening-total",340);
-    cue(".season-period",1060);
-    cue("figcaption > *",1410,140);
+    cue(".season-intro h2",120);
+    cue(".community-print",340,230,"photo");
+    cue(".intro-signature > p",1060,120);
+    cue(".intro-counts > div",1450,230);
+  } else if (id==="circuit") {
+    cue(".trail-heading h2",100);
   } else if (id==="final") {
     cue(".closing-rank",490,0,"stamp");
     cue(".portrait-score",1010);
@@ -2588,7 +2644,7 @@ function syncStoryPlayback() {
   }
 }
 
-function startStoryScene(scene) {
+function startStoryScene(scene,page=0) {
   if (chapterClock) {
     chapterClock.onfinish = null;
     chapterClock.cancel();
@@ -2598,10 +2654,17 @@ function startStoryScene(scene) {
   const firstView=scene.dataset.reveal==="queued" || !scene.hasAttribute("data-reveal");
   scene.dataset.reveal=manualPause || !firstView?"read":"paused";
   const fill = $("progress").children[chapter].firstElementChild;
-  chapterClock = fill.animate([{transform:"scaleX(0)"},{transform:"scaleX(1)"}],
+  const c=cards[chapter];
+  const pages=c.id==="circuit"?Math.ceil(c.events.length/tournamentsPerPage):1;
+  if(c.id==="circuit" && Number(scene.dataset.trailPage)!==page) {
+    fillTrailPage(scene,c.events,page);
+    scene.dataset.reveal=manualPause || motionPreference.matches?"read":"paused";
+  }
+  chapterClock = fill.animate([{transform:"scaleX("+page/pages+")"},{transform:"scaleX("+(page+1)/pages+")"}],
     {duration:Number(scene.dataset.duration),fill:"both",easing:"linear"});
   chapterClock.onfinish = () => {
-    if (chapter + 1 < cards.length) showChapter(chapter + 1);
+    if(page+1<pages) startStoryScene(scene,page+1);
+    else if (chapter + 1 < cards.length) showChapter(chapter + 1);
     else { storyFinished = true; syncStoryPlayback(); }
   };
 
