@@ -535,31 +535,14 @@ body:has(#landing:not([hidden])) > .shell {
   padding-block: 1rem 2rem;
 }
 .season-card-column { width: 100%; min-width: 0; }
-.card-formats {
-  display: grid; grid-template-columns: 1fr 1fr; gap: .2rem; min-width: 0;
-  padding: .2rem; margin: 0 0 .65rem; border: 1px solid #576069; border-radius: .85rem;
-  background: #171d22;
-}
-.card-formats label { position: relative; cursor: pointer; min-width: 0; margin: 0; }
-.card-formats input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.card-formats span {
-  display: flex; align-items: center; justify-content: center; gap: .45rem;
-  min-height: 44px; border-radius: .6rem; color: #dddbe3; font-weight: 650;
-}
-.card-formats input:checked + span { background: #343e45; color: #e2ffa8; box-shadow: inset 0 0 0 1px #778781; }
-.card-formats input:focus-visible + span { outline: 2px solid #d3ff72; outline-offset: -2px; }
 .final-card-preview {
   width: 100%; aspect-ratio: 9 / 16; display: grid; place-items: center;
   overflow: hidden; border-radius: .65rem; background: #202630; color: #f3f5ef;
 }
-#season-card[data-format="7x8"] { aspect-ratio: 7 / 8; }
 .final-card-preview:has(img:not([hidden])) { border-radius: 0; background: transparent; }
 .final-card-preview img { display: block; width: 100%; height: auto; }
 .final-card-preview > div { padding: .75rem; text-align: center; }
 .final-card-preview button { min-height: 44px; }
-@media (min-width: 47.01rem) {
-  #all:has(#season-card[data-format="7x8"]) { grid-template-columns: clamp(19rem,min(40%,calc((100svh - 14rem) * .875)),32rem) minmax(0,1fr); }
-}
 .stats-breakdown { min-width: 0; container: stats / inline-size; }
 .stats-breakdown .collection-header { flex-wrap: wrap; margin-top: 0; }
 .stats-breakdown .collection-header > * { margin-block: 0; overflow-wrap: anywhere; }
@@ -594,7 +577,6 @@ body:has(#landing:not([hidden])) > .shell {
 @media (max-width: 47rem) {
   #all { grid-template-columns: minmax(0,1fr); gap: 2rem; }
   .season-card-column { max-width: 23rem; justify-self: center; }
-  .season-card-column:has(#season-card[data-format="7x8"]) { max-width: 30rem; }
 }
 #all .metric-grid { gap: 0; border-top: 1px solid var(--campaign-rule); }
 #all .metric {
