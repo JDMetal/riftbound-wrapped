@@ -2863,6 +2863,13 @@ function prepareDeck() {
   }
   idle(prepare);
 }
+function keepProgressVisible(){
+  const strip=$("progress"),button=strip.children[chapter];
+  if(!button || !strip.clientWidth || strip.scrollWidth<=strip.clientWidth)return;
+  const frame=strip.getBoundingClientRect(),target=button.getBoundingClientRect();
+  if(target.left<frame.left)strip.scrollLeft+=target.left-frame.left;
+  else if(target.right>frame.right)strip.scrollLeft+=target.right-frame.right;
+}
 function selectChapter(index,atEnd=false) {
   if (activeScene) {
     if (activeScene.dataset.reveal==="playing") activeScene.dataset.reveal="paused";
@@ -2882,6 +2889,7 @@ function selectChapter(index,atEnd=false) {
     else button.removeAttribute("aria-current");
     button.toggleAttribute("data-read",i<index);
   }
+  keepProgressVisible();
   const c=cards[index];
   startStoryScene(activeScene,atEnd && c.id==="circuit"?mapPages(c.trail)-1:undefined);
   const last=sceneBeats.get(activeScene)?.at(-1);
@@ -3108,6 +3116,7 @@ const sceneSizeObserver=new ResizeObserver(entries=>{
 function sizeStoryFrame([{contentRect:{width,height}}]) {
   if (!width) return;
   // Keep the chapter layout intact on short landscape screens; scale its entire frame.
+  keepProgressVisible();
   const layoutWidth=Math.max(320,width);
   const scale=width/layoutWidth;
   reel.style.width=layoutWidth+"px";
