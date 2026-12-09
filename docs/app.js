@@ -2196,7 +2196,10 @@ function locateTournament(e){
   return {label:e.city || e.country || "Location unlisted"};
 }
 function trailData(events){
-  const stops=events.map(event=>({event,place:locateTournament(event)}));
+  const stops=events.map(event=>{
+    const place=locateTournament(event);
+    return {event,place,frame:countryFrame(place)};
+  });
   const countries=groups(stops,s=>s.place.code,code=>countryNames.of(code));
   return {stops,countries,frame:trailFrame(stops),unknown:stops.filter(s=>!s.place.code).length};
 }
@@ -2205,57 +2208,68 @@ const worldWidth=720;
 const nearestWorldX=(x,center)=>x+worldWidth*Math.round((center-x)/worldWidth);
 const routeLift=(dx,dy)=>Math.min(27,Math.hypot(dx,dy)*.15);
 
+function countryFrame(place){
+  if(!place.level)return null;
+  const [x,y]=mapPoint(place),bounds=atlasPlaces.countryBounds[place.code];
+  if(!bounds)return {x,y,width:22,height:14};
+  const [west,south,east,north]=bounds,span=(east-west)*2;
+  const center=nearestWorldX((180+(west+east)/2)*2,x);
+  // A venue on an island or outside the main landmass still belongs in the frame.
+  const left=Math.min(x,center-span/2),right=Math.max(x,center+span/2);
+  const top=Math.min(y,(84-north)*2),bottom=Math.max(y,(84-south)*2);
+  return {x:(left+right)/2,y:(top+bottom)/2,width:Math.max(9,right-left),height:Math.max(6,bottom-top)};
+}
+
 function trailFrame(stops){
-  const places=stops.map(s=>s.place).filter(p=>p.level);
-  if(!places.length)return {wrap:360,x:360,y:160,width:720,height:320};
-  // Cut the map in the largest empty longitude gap so Pacific routes stay together.
-  const xs=places.map(p=>mapPoint(p)[0]).sort((a,b)=>a-b);
-  let gap=xs[0]+worldWidth-xs.at(-1),first=xs[0];
-  for(let i=1;i<xs.length;i++){
-    if(xs[i]-xs[i-1]>gap){gap=xs[i]-xs[i-1];first=xs[i];}
+  const frames=stops.map(s=>s.frame).filter(Boolean);
+  if(!frames.length)return {x:360,y:160,width:720,height:320};
+  // Cut the overview in the largest empty longitude gap between country outlines.
+  const intervals=[];
+  for(const f of frames){
+    const left=((f.x-f.width/2)%worldWidth+worldWidth)%worldWidth,right=left+f.width;
+    intervals.push([left,Math.min(worldWidth,right)]);
+    if(right>worldWidth)intervals.push([0,right-worldWidth]);
   }
-  const wrap=(first+(worldWidth-gap)/2)%worldWidth;
-  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,previous=null;
+  intervals.sort((a,b)=>a[0]-b[0]);
+  let end=intervals[0][1],start=intervals[0][0],gap=0;
+  for(const [left,right] of intervals.slice(1)){
+    if(left-end>gap){gap=left-end;start=left;}
+    end=Math.max(end,right);
+  }
+  const closingGap=intervals[0][0]+worldWidth-end;
+  if(closingGap>=gap){gap=closingGap;start=intervals[0][0];}
+  const width=worldWidth-gap;
+  let top=Math.min(...frames.map(f=>f.y-f.height/2));
+  const bottom=Math.max(...frames.map(f=>f.y+f.height/2));
+  let previous=null;
   for(const {place} of stops){
-    if(!place.level){previous=null;continue;}
-    const [raw,y]=mapPoint(place),x=nearestWorldX(raw,wrap);
-    left=Math.min(left,x);right=Math.max(right,x);
-    top=Math.min(top,y);bottom=Math.max(bottom,y);
-    const bounds=atlasPlaces.countryBounds[place.code];
-    if(bounds){
-      const [west,south,east,north]=bounds;
-      // Include nearby country outlines. A local venue in a large country still gets a local map.
-      const reach=Math.max(place.lon-west,east-place.lon,place.lat-south,north-place.lat);
-      if(place.level==="country" || reach<=15){
-        left=Math.min(left,x+2*(west-place.lon));right=Math.max(right,x+2*(east-place.lon));
-        top=Math.min(top,(84-north)*2);bottom=Math.max(bottom,(84-south)*2);
-      }
-    }
-    if(place.level==="country"){previous=null;continue;}
+    if(!["city","venue"].includes(place.level)){previous=null;continue;}
+    const [x,y]=mapPoint(place);
     if(previous){
       const dx=nearestWorldX(x,previous[0])-previous[0];
       top=Math.min(top,Math.min(previous[1],y)-routeLift(dx,y-previous[1])/2);
     }
     previous=[x,y];
   }
-  return {wrap,x:(left+right)/2,y:(top+bottom)/2,width:Math.max(28,right-left),height:Math.max(18,bottom-top)};
+  return {x:(start+width/2)%worldWidth,y:(top+bottom)/2,width,height:bottom-top};
 }
+
+function pageFrame(trail,page){return trail.stops[page]?.frame || trail.frame;}
 
 function fitTrailCamera(scene,frame,animate=false){
   const camera=scene.querySelector(".map-camera"),svg=camera.ownerSVGElement;
   const w=svg.clientWidth,h=svg.clientHeight;
   if(!w || !h)return;
   const zoom=Math.min(w*.82/frame.width,h*.76/frame.height);
-  // Keep the entire route on screen while letting the camera lean towards the active stop.
-  const pin=camera.querySelector(".map-pin.active");
-  const point=pin?.transform.baseVal.getItem(0).matrix;
-  const lean=(delta,size)=>Math.max(-size*.035,Math.min(size*.035,delta*zoom*.14));
-  const dx=w/2-zoom*frame.x-(point?lean(point.e-frame.x,w):0);
-  const dy=h/2-zoom*frame.y-(point?lean(point.f-frame.y,h):0);
-  const next="matrix("+[zoom,0,0,zoom,dx,dy].join(", ")+")";
-  const prior=camera.style.transform;
-  const before=animate && prior?getComputedStyle(camera).transform:null;
-  camera.style.transform=next;
+  const dx=w/2-zoom*frame.x,dy=h/2-zoom*frame.y;
+  const pin=camera.querySelector(".map-pin.active"),point=pin?.transform.baseVal.getItem(0).matrix;
+  function view(x,y,k){
+    return {transform:"translate("+w/2+"px,"+h/2+"px) scale("+k+") translate("+(-x)+"px,"+(-y)+"px)","--atlas-zoom":k};
+  }
+  const next=view(frame.x,frame.y,zoom),prior=camera.style.transform;
+  const before=animate && prior && !motionPreference.matches && scene===activeScene
+    ? new DOMMatrixReadOnly(getComputedStyle(camera).transform) : null;
+  camera.style.transform=next.transform;
   // At world scale several countries can share a few pixels. Give the active stop first choice of space.
   const occupied=[];
   function reserve(label,position){
@@ -2271,17 +2285,30 @@ function fitTrailCamera(scene,frame,animate=false){
     const position=label.parentNode.transform.baseVal.getItem(0).matrix;
     label.style.visibility=reserve(label,position)?"visible":"hidden";
   }
-  if(camera.style.transform===prior)return;
-  for(const animation of camera.getAnimations())animation.cancel();
-  camera.style.setProperty("--symbol-scale",1/zoom);
-  if(before && before!=="none" && !motionPreference.matches && !manualPause && scene===activeScene){
-    camera.animate([{transform:before},{transform:next}],{duration:740,easing:"cubic-bezier(.27,.06,.18,1)"});
+  const flights=camera.getAnimations();
+  if(camera.style.transform===prior && !(animate && flights.some(a=>a.playState==="paused")))return;
+  for(const flight of flights)flight.cancel();
+  camera.style.setProperty("--atlas-zoom",zoom);
+  if(before){
+    // Retarget from the visible camera, including half-finished flights, on the shortest world copy.
+    const x=nearestWorldX((w/2-before.e)/before.a,frame.x),y=(h/2-before.f)/before.a;
+    const travelX=frame.x-x,travelY=frame.y-y;
+    const distance=Math.hypot(travelX/w,travelY/h);
+    const wide=Math.min(before.a,zoom,1/Math.max(distance,.001));
+    const poses=[view(x,y,before.a)];
+    if(wide<Math.min(before.a,zoom)*.8){
+      // Pull back for a long crossing before closing in on the destination.
+      poses.push(view(x+travelX*.20,y+travelY*.20,wide),view(x+travelX*.80,y+travelY*.80,wide));
+    }
+    poses.push(next);
+    const flight=camera.animate(poses,{duration:poses.length>2?1100:740,easing:"cubic-bezier(.35,0,.2,1)"});
+    if(manualPause)flight.id="manual-map-step";
   }
 }
 const atlasResizeObserver=new ResizeObserver(entries=>{
   for(const {target} of entries){
     const scene=target.closest(".chapter-scene");
-    if(scene===activeScene)fitTrailCamera(scene,cards[chapter].trail.frame);
+    if(scene===activeScene)fitTrailCamera(scene,pageFrame(cards[chapter].trail,Number(scene.dataset.trailPage)));
   }
 });
 const stampsPerPage=9;
@@ -2303,19 +2330,20 @@ function mapScene(c,p){
     '<button type="button" data-page-step="1" aria-label="Next stop">›</button></div>';
 }
 const tierColors={championship:"#ffce75",qualifier:"#ceadff",skirmish:"#99d2ff",local:"#90e0bf",circuit:"#ffac95",other:"#c7d7de"};
-function mapLayers(scene,trail,current,summary){
-  const {stops,countries,frame}=trail;
+function mapLayers(scene,trail,current,summary,frame){
+  const {stops,countries}=trail;
   const visible=summary?stops:stops.slice(0,current+1);
   const geo=visible.filter(s=>s.place.level);
   const place=summary?null:stops[current].place;
   function point(p){
     const [x,y]=mapPoint(p);
-    return [nearestWorldX(x,frame.wrap),y];
+    return [nearestWorldX(x,frame.x),y];
   }
   scene.querySelector(".map-labels").innerHTML=countries.map(({value:code,label})=>{
     if(place?.level==="country" && code===place.code)return "";
     const [,lat,lon]=atlasPlaces.countries[code],[x,y]=point({lat,lon});
-    return '<g transform="translate('+x+' '+y+')"><text class="map-symbol" y="13">'+esc(label)+'</text></g>';
+    const labelY=code===place?.code?27:13;
+    return '<g transform="translate('+x+' '+y+')"><text class="map-symbol" y="'+labelY+'">'+esc(label)+'</text></g>';
   }).join("");
   let previous=null,lines="";
   for(const stop of visible){
@@ -2380,7 +2408,8 @@ function fillMapPage(scene,c,page,entering=false){
   scene.toggleAttribute("data-passport",isSummary);
   scene.querySelector(".atlas-heading h2").textContent=isSummary?"Your tournament passport":"Your tournament trail";
   scene.querySelector(".atlas-page").innerHTML=isSummary?passport(trail,page-n):stopTicket(trail.stops[page]);
-  mapLayers(scene,trail,page,isSummary);
+  const frame=pageFrame(trail,page);
+  mapLayers(scene,trail,page,isSummary,frame);
   const total=mapPages(trail);
   scene.querySelector(".trail-range").textContent=isSummary?(passportPages(trail)>1?"Passport "+(page-n+1)+" / "+passportPages(trail):pluralCount(n,"tournament")):"Stop "+(page+1)+" / "+n;
   scene.querySelector("[data-passport].passport-jump").textContent=isSummary?"View route":"Passport";
@@ -2394,8 +2423,9 @@ function fillMapPage(scene,c,page,entering=false){
   }
   if(scene.isConnected){
     const svg=scene.querySelector(".atlas-chart svg");
+    if(entering)for(const flight of svg.querySelector(".map-camera").getAnimations())flight.cancel();
     atlasResizeObserver.observe(svg);
-    fitTrailCamera(scene,trail.frame,!entering);
+    fitTrailCamera(scene,frame,!entering);
   }
 }
 
@@ -3079,15 +3109,17 @@ function syncStoryPlayback() {
   $("stage").setAttribute("aria-live", manualPause ? "polite" : "off");
   const visible=$("story-dialog").open && !document.hidden;
   const dragging = touching || (scrolling && destination===null);
-  const running = !manualPause && !storyFinished && !dragging && storyInView && visible && !document.querySelector("dialog[open]:not(#story-dialog)");
+  const inView = !dragging && storyInView && visible && !document.querySelector("dialog[open]:not(#story-dialog)");
+  const running = inView && !manualPause && !storyFinished;
   storyStage.toggleAttribute("data-manual",manualPause);
   if (activeScene && activeScene.dataset.reveal!=="read") {
     activeScene.dataset.reveal=motionPreference.matches?"read":running?"playing":"paused";
   }
   syncLegendWheel(activeScene,running);
   for(const a of activeScene?.querySelector(".map-camera")?.getAnimations() || []){
-    if(running && a.playState==="paused")a.play();
-    if(!running && a.playState==="running")a.pause();
+    const moving=a.id==="manual-map-step"?inView:running;
+    if(moving && a.playState==="paused")a.play();
+    if(!moving && a.playState==="running")a.pause();
   }
   if (chapterClock && chapterClock.playState!=="finished") {
     if (running && chapterClock.playState==="paused") chapterClock.play();
