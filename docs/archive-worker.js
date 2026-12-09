@@ -2,10 +2,11 @@
 
 // Used by both the HTTP service and the downloadable yearbook.
 function aliasForm(value) {
-  const input=String(value??"").trim();
+  // Some tournament listings escape apostrophes. The # in that spelling is part of the name.
+  const input=String(value??"").trim().replace(/&#(?:0*39|x0*27);/gi,"'");
   const ascii=/^[\x00-\x7f]*$/.test(input);
   const raw=ascii?input:input.normalize("NFKC");
-  const full=raw.toLowerCase();
+  const full=raw.toLowerCase().replace(/\s*#\s*/,"#");
   const tag=full.indexOf("#");
   const name=tag<0?full:(full.slice(0,tag).trim() || full);
   const base=ascii?name:name.normalize("NFKD")
