@@ -2013,6 +2013,18 @@ async function getPrintStyles(){
   })().catch(error=>{printStyles=null;throw error;});
   return printStyles;
 }
+async function embedSceneImages(scene,album){
+  await Promise.all([...scene.querySelectorAll("img,svg image")].map(async img=>{
+    const vector=img.localName==="image";
+    let src=vector?img.getAttribute("href"):img.dataset.src||img.getAttribute("src");
+    if(!src)return;
+    const photo=img.closest(".community-print");
+    if(photo){src=cardLibrary.story.photos[src.split("/").pop()];delete photo.dataset.unavailable;}
+    img.setAttribute(vector?"href":"src",await exportResource(src,album.resources));
+    img.removeAttribute("data-src");img.removeAttribute("loading");
+  }));
+  for(const anchor of scene.querySelectorAll("a[href]"))anchor.removeAttribute("href");
+}
 async function drawChapterPrint(album,item){
   const {css,sheet}=await getPrintStyles();
   const host=document.createElement("div");
@@ -2035,16 +2047,7 @@ async function drawChapterPrint(album,item){
       scene.querySelector(".passport-stamps").replaceWith(codes);
     }
   }
-  await Promise.all([...scene.querySelectorAll("img,svg image")].map(async img=>{
-    const vector=img.localName==="image";
-    let src=vector?img.getAttribute("href"):img.dataset.src||img.getAttribute("src");
-    if(!src)return;
-    const photo=img.closest(".community-print");
-    if(photo){src=cardLibrary.story.photos[src.split("/").pop()];delete photo.dataset.unavailable;}
-    img.setAttribute(vector?"href":"src",await exportResource(src,album.resources));
-    img.removeAttribute("data-src");img.removeAttribute("loading");
-  }));
-  for(const anchor of scene.querySelectorAll("a[href]"))anchor.removeAttribute("href");
+  await embedSceneImages(scene,album);
   reel.append(scene);
   if(c.id!=="opening"){
     const folio=document.createElement("div");folio.className="print-folio";
@@ -2114,6 +2117,8 @@ function makeGalleryTile(item,choose){
 }
 function releaseStoryGallery(){
   if(socialSeason){
+    socialSeason.videoJob?.abort();
+    if(socialSeason.videoUrl)URL.revokeObjectURL(socialSeason.videoUrl);
     for(const item of socialSeason.items){
       if(item.url)URL.revokeObjectURL(item.url);
       if(item.thumb)URL.revokeObjectURL(item.thumb);
@@ -2138,6 +2143,9 @@ function setSocialSeason(player,summary){
     const item=items.find(i=>i.chapter.id===id);if(item)album.selected.add(item);
   }
   socialSeason=album;
+  $("video-export").hidden=true;
+  $("video-save").removeAttribute("href");
+  $("gallery-video").disabled=false;
   $("gallery-count").textContent=items.length+" photos";
   $("gallery-status").textContent="";
   $("gallery-thumbs").replaceChildren(...items.map(item=>{
@@ -2307,6 +2315,325 @@ $("season-card").addEventListener("touchcancel",()=>{galleryTouch=null;});
 ;
 "use strict";
 
+const movieWidth=720, movieHeight=1280, movieFPS=20;
+const turnDuration=360;
+let movieStyles;
+
+async function getMovieStyles(){
+  if(!movieStyles){
+    const {css}=await getPrintStyles();
+    // The exported movie has its own clock, independent of the viewer’s playback preferences.
+    const rules=css.replace(/@media\s*\(prefers-reduced-motion:\s*reduce\)/g,"@media not all").replace(/@media\s*\(prefers-reduced-motion:\s*no-preference\)/g,"@media all")+
+      `\n.print-root,#story.season-portrait,#story .reel{height:${printWidth*movieHeight/movieWidth}px}
+      #story .atlas-page{padding-bottom:18px}
+      #story .chapter-scene,#story .chapter-scene *{animation-play-state:paused!important}`;
+    const sheet=new CSSStyleSheet();sheet.replaceSync(rules);
+    movieStyles={rules,sheet};
+  }
+  return movieStyles;
+}
+
+function moviePages(album){
+  return album.items.flatMap(item=>{
+    const c=item.chapter, count=c.id==="circuit"?mapPages(c.trail):1;
+    return Array.from({length:count},(_,page)=>({item,page,duration:storyPageDuration(c,item.scene,page)}));
+  });
+}
+
+// Sample the authored CSS keyframes at export time, including animations on pseudo-elements.
+function freezeMovieAnimations(scene){
+  let rules="";
+  const ranges=[];
+  for(const [index,el] of [...scene.querySelectorAll("*")].entries()){
+    for(const pseudo of ["","::before","::after"]){
+      const style=getComputedStyle(el,pseudo||null);
+      if(style.animationName==="none" || !style.animationName)continue;
+      const delays=style.animationDelay.split(",").map(parseFloat);
+      const durations=style.animationDuration.split(",").map(parseFloat);
+      const repeats=style.animationIterationCount.split(",").map(n=>n.trim()==="infinite"?Infinity:Number(n));
+      const names=style.animationName.split(",");
+      const offsets=names.map((name,i)=>{
+        const start=delays[i%delays.length]*1000;
+        ranges.push([start,start+1000*durations[i%durations.length]*repeats[i%repeats.length]]);
+        return "calc("+start+"ms - var(--video-clock))";
+      });
+      el.dataset.movieElement=index;
+      rules+='#story [data-movie-element="'+index+'"]'+pseudo+'{animation-delay:'+offsets.join(",")+'!important;animation-play-state:paused!important}\n';
+    }
+  }
+  return {rules,ranges};
+}
+
+function movieFrameURL(root){
+  const xml=new XMLSerializer().serializeToString(root);
+  const marker="var(--sampled-movie-time)",index=xml.indexOf(marker);
+  const before=xml.slice(0,index),after=xml.slice(index+marker.length);
+  const prefix="data:image/svg+xml;charset=utf-8,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+movieWidth+'" height="'+movieHeight+'"><foreignObject width="100%" height="100%">'+before);
+  const [body,remainder]=after.split("<!--movie-reel-->");
+  const middle=encodeURIComponent(body),suffix=encodeURIComponent((remainder||"")+"</foreignObject></svg>");
+  return (at,slots="")=>prefix+at+"ms"+middle+slots+suffix;
+}
+
+// Layout only the prints crossing the reel window, keeping the track’s original spacing and spin.
+function movieReel(track){
+  const spin=getComputedStyle(track),windowStyle=getComputedStyle(track.parentElement);
+  const duration=parseFloat(spin.animationDuration)*1000;
+  const clock=new Animation(new KeyframeEffect(null,[],{duration,easing:spin.animationTimingFunction,fill:"both"}));
+  const prints=[...track.children],serializer=new XMLSerializer();
+  track.replaceChildren(document.createComment("movie-reel"));
+  return {end:parseFloat(windowStyle.animationDuration)*1000,slots(at){
+    clock.currentTime=at;
+    const center=clock.effect.getComputedTiming().progress*(prints.length-1);
+    const first=Math.max(0,Math.floor(center)-2),last=Math.min(prints.length-1,Math.ceil(center)+2);
+    let html=first?'<span style="flex:none;width:'+(first*37-3)+'cqw"></span>':"";
+    for(let i=first;i<=last;i++){
+      poseLegendPrint(prints[i],i-center);
+      html+=serializer.serializeToString(prints[i]);
+    }
+    return encodeURIComponent(html);
+  }};
+}
+
+async function moviePageRenderer(album,item,page,signal){
+  const c=item.chapter;
+  if(c.id==="final"){
+    const {summary:s,player}=album;
+    const [art,emblem]=await Promise.all([socialImage(s.illustration?.src),socialImage(s.emblem)]);
+    const poster=drawSeasonCard(player,s,art,emblem,{story:true});
+    return {ranges:[],draw:ctx=>ctx.drawImage(poster,0,0,movieWidth,movieHeight)};
+  }
+  const {rules,sheet}=await getMovieStyles();
+  const host=document.createElement("div");
+  host.inert=true;host.setAttribute("aria-hidden","true");host.style.cssText="position:fixed;left:-2000px;top:0;pointer-events:none";
+  const shadow=host.attachShadow({mode:"open"});shadow.adoptedStyleSheets=[sheet];
+  const root=document.createElement("div");root.className="print-root";
+  const story=document.createElement("div");story.id="story";story.className="season-portrait";
+  const reel=document.createElement("div");reel.className="reel";
+  const scene=item.scene.cloneNode(true);
+  scene.hidden=false;scene.removeAttribute("style");scene.dataset.reveal="paused";
+  if(c.id==="circuit"){
+    fillMapPage(scene,c,page);
+    scene.querySelector(".atlas-nav").remove();
+  }
+  await embedSceneImages(scene,album);
+  if(c.id==="identity" && scene.querySelector(".roulette-track")){
+    scene.style.setProperty("--legend-sheet",'url("'+await exportResource(cardLibrary.story.reel,album.resources)+'")');
+    const slots=scene.querySelectorAll(".reel-print");
+    for(const slot of slots){
+      const src=slot.style.backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
+      if(src)slot.style.backgroundImage='url("'+await exportResource(src,album.resources)+'")';
+      slot.style.removeProperty("--shade");slot.style.removeProperty("transform");
+    }
+    const winner=scene.querySelector(".winner-print img");
+    const last=slots[slots.length-1];
+    last.style.backgroundImage='url("'+winner.src+'")';
+    last.style.backgroundSize="cover";last.style.backgroundPosition=winner.style.objectPosition;
+  }
+  signal.throwIfAborted();
+  reel.append(scene);story.append(reel);root.append(story);shadow.append(root);document.body.append(host);
+  try{
+    await Promise.all([...scene.querySelectorAll("img")].map(img=>img.decode()));
+    fitNames(root);
+    let flightRules="",flightDuration=0;
+    if(c.id==="circuit"){
+      if(page)fitTrailCamera(scene,pageFrame(c.trail,page-1));
+      fitTrailCamera(scene,pageFrame(c.trail,page),!!page,true);
+      const flight=scene.querySelector(".map-camera").getAnimations()[0];
+      if(flight){
+        const {duration,easing}=flight.effect.getTiming();
+        const keys=flight.effect.getKeyframes().map(k=>k.computedOffset*100+"%{transform:"+k.transform+";--atlas-zoom:"+k["--atlas-zoom"]+"}");
+        flightRules="@keyframes movie-flight{"+keys.join("")+"}#story .map-camera{animation:movie-flight "+duration+"ms "+easing+" both paused;animation-delay:calc(0ms - var(--video-clock))}";
+        flightDuration=duration;flight.cancel();
+      }
+    }
+    const motion=freezeMovieAnimations(scene);
+    if(flightDuration)motion.ranges.push([0,flightDuration]);
+    root.style.transform="scale("+movieWidth/printWidth+")";root.style.transformOrigin="top left";
+    const track=scene.querySelector(".roulette-track");
+    const spin=track?movieReel(track):null;
+    root.remove(); // The serialized stylesheet belongs to the SVG, outside the live page.
+    const style=document.createElement("style");style.textContent=rules+motion.rules+flightRules;root.prepend(style);
+    // Encode the self-contained document once. Only the clock changes for each sampled frame.
+    root.style.setProperty("--video-clock","var(--sampled-movie-time)");
+    const frameURL=movieFrameURL(root);
+    let settledURL=frameURL;
+    if(spin){
+      track.parentElement.remove();scene.style.removeProperty("--legend-sheet");
+      settledURL=movieFrameURL(root);
+    }
+    return {ranges:motion.ranges,async draw(ctx,at){
+      const src=spin && at<spin.end?frameURL(at,spin.slots(at)):settledURL(at);
+      const image=await socialImage(src);
+      ctx.drawImage(image,0,0);
+      // WebKit's first SVG paint starts decoding nested illustrations.
+      if(/AppleWebKit/.test(navigator.userAgent) && !/Chrom(?:e|ium)/.test(navigator.userAgent)){
+        await new Promise(resolve=>setTimeout(resolve,80));
+        ctx.drawImage(image,0,0);
+      }
+    }};
+  }finally{host.remove();}
+}
+
+let movieWritersReady;
+async function loadMovieWriters(){
+  if(globalThis.WebMWriter && globalThis.Mp4Muxer)return;
+  if(!movieWritersReady)movieWritersReady=new Promise((resolve,reject)=>{
+    const script=document.createElement("script");script.src=document.querySelector('meta[name="video-writers"]').content;
+    script.onload=resolve;
+    script.onerror=()=>{script.remove();movieWritersReady=null;reject(Error("Video encoder unavailable"));};
+    document.head.append(script);
+  });
+  return movieWritersReady;
+}
+
+// Some H.264 encoders include a second NAL header in their MP4 configuration record.
+// Use the original length-prefixed SPS/PPS carried by that keyframe for portable playback.
+function movieChunkMetadata(chunk,meta){
+  const description=meta?.decoderConfig?.description;
+  if(!description || chunk.type!=="key")return meta;
+  const config=new Uint8Array(description);
+  if(config[8]!==0x67 || config[9]!==0x67 || config[10]!==config[1])return meta;
+  const bytes=new Uint8Array(chunk.byteLength);chunk.copyTo(bytes);
+  const view=new DataView(bytes.buffer);
+  let sps,pps;
+  for(let i=0;i+4<=bytes.length;){
+    const size=view.getUint32(i);i+=4;
+    if(!size || size>bytes.length-i)break;
+    const type=bytes[i]&31;
+    if(type===7)sps=bytes.subarray(i,i+size);
+    if(type===8)pps=bytes.subarray(i,i+size);
+    if(sps && pps)break;
+    i+=size;
+  }
+  if(!sps || !pps || sps.length>65535 || pps.length>65535)return meta;
+  const record=Uint8Array.of(1,sps[1],sps[2],sps[3],255,225,sps.length>>8,sps.length&255,...sps,1,pps.length>>8,pps.length&255,...pps);
+  return {...meta,decoderConfig:{...meta.decoderConfig,description:record}};
+}
+
+async function movieWriter(forceWebM){
+  await loadMovieWriters();
+  if(!forceWebM && globalThis.VideoEncoder && globalThis.VideoFrame){
+    const config={codec:"avc1.42001f",width:movieWidth,height:movieHeight,bitrate:3_200_000,framerate:movieFPS,latencyMode:"realtime",avc:{format:"avc"}};
+    if(await VideoEncoder.isConfigSupported(config).then(result=>result.supported).catch(()=>false)){
+      const target=new Mp4Muxer.ArrayBufferTarget();
+      const muxer=new Mp4Muxer.Muxer({target,video:{codec:"avc",width:movieWidth,height:movieHeight},fastStart:"in-memory"});
+      let failed;
+      const encoder=new VideoEncoder({output:(chunk,meta)=>{
+        try{muxer.addVideoChunk(chunk,movieChunkMetadata(chunk,meta));}catch(error){failed=error;}
+      },error:error=>{failed=error;}});
+      try{
+        encoder.configure(config);
+        return {ext:"mp4",async add(canvas,start,duration,keyFrame){
+          if(failed)throw failed;
+          const frame=new VideoFrame(canvas,{timestamp:Math.round(start*1000),duration:Math.round(duration*1000)});
+          try{encoder.encode(frame,{keyFrame});}finally{frame.close();}
+          if(encoder.encodeQueueSize>=6 || start===0)await encoder.flush();
+          if(failed)throw failed;
+        },async finish(){
+          await encoder.flush();if(failed)throw failed;muxer.finalize();
+          return new Blob([target.buffer],{type:"video/mp4"});
+        },close(){if(encoder.state!=="closed")encoder.close();}};
+      }catch{if(encoder.state!=="closed")encoder.close();}
+    }
+  }
+  const writer=new WebMWriter({quality:.89,frameRate:movieFPS});
+  return {ext:"webm",add(canvas,start,duration){writer.addFrame(canvas,duration);},finish:()=>writer.complete(),close(){}};
+}
+
+function nextMovieTime(at,duration,ranges){
+  // Variable frame durations keep still reading time intact without re-encoding identical frames.
+  const next=at+1000/movieFPS;
+  let time=duration;
+  for(const [start,end] of ranges){
+    if(end<=at)continue;
+    time=Math.min(time,start>at?start:Math.min(next,end));
+  }
+  return Math.min(duration,Math.max(at+1,Math.round(time)));
+}
+
+async function renderStoryMovie(album,signal,onProgress){
+  const canvas=document.createElement("canvas");canvas.width=movieWidth;canvas.height=movieHeight;
+  const ctx=canvas.getContext("2d",{alpha:false});
+  const previous=document.createElement("canvas");previous.width=movieWidth;previous.height=movieHeight;
+  const prior=previous.getContext("2d",{alpha:false});
+  let writer=await movieWriter(album.forceWebM);
+  const pages=moviePages(album),total=pages.reduce((ms,p)=>ms+p.duration,0);
+  let elapsed=0;
+  try{
+    await document.fonts.ready;
+    for(const {item,page,duration} of pages){
+      signal.throwIfAborted();
+      const stops=item.chapter.trail?.stops.length;
+      const label=page<stops?"Tournament trail · "+(page+1)+" of "+stops:item.label;
+      onProgress(elapsed/total,label);
+      const renderer=await moviePageRenderer(album,item,page,signal);
+      const turn=elapsed>0 && page===0;
+      if(turn)prior.drawImage(canvas,0,0);
+      const ranges=[...renderer.ranges];
+      if(turn)ranges.push([0,turnDuration]);
+      if(item===album.cover)ranges.push([duration-2*1000/movieFPS,duration]);
+      for(let at=0;at<duration;){
+        signal.throwIfAborted();
+        const next=nextMovieTime(at,duration,ranges);
+        ctx.fillStyle="#091722";ctx.fillRect(0,0,movieWidth,movieHeight);
+        await renderer.draw(ctx,at);
+        if(turn && at<turnDuration){
+          const offset=Math.round(movieWidth*(1-at/turnDuration)**3);
+          ctx.drawImage(canvas,offset,0);
+          ctx.drawImage(previous,0,0,offset,movieHeight,0,0,offset,movieHeight);
+        }
+        signal.throwIfAborted();
+        try{await writer.add(canvas,elapsed+at,next-at,at===0);}
+        catch(error){
+          if(writer.ext!=="mp4")throw error;
+          album.forceWebM=true;
+          if(elapsed+at>0)throw error;
+          writer.close();writer=await movieWriter(true);await writer.add(canvas,0,next,true);
+        }
+        onProgress((elapsed+next)/total,label);
+        at=next;
+        // Let cancel, back and scope changes interrupt a long encode.
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      elapsed+=duration;
+    }
+    signal.throwIfAborted();
+    return {blob:await writer.finish(),ext:writer.ext};
+  }finally{writer.close();canvas.width=previous.width=1;}
+}
+
+$("gallery-video").onclick=async()=>{
+  const album=socialSeason;
+  if(!album || album.videoJob)return;
+  const save=$("video-save"),button=$("gallery-video"),status=$("video-status"),progress=$("video-progress"),cancel=$("video-cancel");
+  if(album.videoUrl){save.click();return;}
+  const job=new AbortController();album.videoJob=job;
+  $("video-export").hidden=false;button.disabled=true;cancel.hidden=progress.hidden=false;save.hidden=true;
+  progress.value=0;status.textContent="Preparing video…";
+  try{
+    const movie=await renderStoryMovie(album,job.signal,(fraction,label)=>{
+      if(job.signal.aborted)return;
+      progress.value=Math.floor(100*fraction);
+      const message="Creating video · "+label;
+      if(status.textContent!==message)status.textContent=message;
+    });
+    job.signal.throwIfAborted();
+    album.videoUrl=URL.createObjectURL(movie.blob);
+    save.href=album.videoUrl;save.download=album.stem+"-Story."+movie.ext;save.hidden=false;
+    status.textContent=movie.ext.toUpperCase()+" ready.";save.click();
+  }catch(error){
+    if(job.signal.aborted){if(socialSeason===album)$("video-export").hidden=true;}
+    else{console.error("Season video export",error);status.textContent="Video export failed. Select Download video to try again.";}
+  }finally{
+    album.videoJob=null;
+    if(socialSeason===album){button.disabled=false;progress.hidden=cancel.hidden=true;}
+  }
+};
+$("video-cancel").onclick=()=>socialSeason?.videoJob?.abort();
+
+;
+"use strict";
+
 // Eye positions in the standard printing, measured on a 252 × 144 contact sheet.
 // Helmets, goggles and masks use their visible lenses.
 const printedEyes={
@@ -2353,6 +2680,11 @@ function legendRoulette(p,art){
 // The strip travels on the compositor. Only prints crossing its window need a
 // perspective change. The same playback state owns the spin, pause and replay.
 let wheelFrame=0;
+function poseLegendPrint(print,offset){
+  const side=Math.max(-1.6,Math.min(1.6,offset)),distance=Math.abs(side);
+  print.style.transform="perspective(85cqw) translateY("+(distance*2.7)+"cqw) rotateY("+(-side*29)+"deg) scale("+(1-distance*.11)+")";
+  print.style.setProperty("--shade",distance*.23);
+}
 function syncLegendWheel(scene,running){
   cancelAnimationFrame(wheelFrame);
   if(scene?.dataset.chapter!=="identity" || !["playing","paused"].includes(scene.dataset.reveal))return;
@@ -2367,10 +2699,7 @@ function syncLegendWheel(scene,running){
     const center=matrix==="none"?0:-new DOMMatrixReadOnly(matrix).m41/(.37*scene.clientWidth);
     const first=Math.max(0,Math.floor(center)-2),last=Math.min(prints.length-1,Math.ceil(center)+2);
     for(let i=first;i<=last;i++){
-      const side=Math.max(-1.6,Math.min(1.6,i-center)),distance=Math.abs(side);
-      const print=prints[i];
-      print.style.transform="perspective(85cqw) translateY("+(distance*2.7)+"cqw) rotateY("+(-side*29)+"deg) scale("+(1-distance*.11)+")";
-      print.style.setProperty("--shade",distance*.23);
+      poseLegendPrint(prints[i],i-center);
     }
     if(running && spin.playState!=="finished")wheelFrame=requestAnimationFrame(paint);
   }
@@ -2561,7 +2890,7 @@ function trailFrame(stops){
 
 function pageFrame(trail,page){return trail.stops[page]?.frame || trail.frame;}
 
-function fitTrailCamera(scene,frame,animate=false){
+function fitTrailCamera(scene,frame,animate=false,exportFlight=false){
   const camera=scene.querySelector(".map-camera"),svg=camera.ownerSVGElement;
   const w=svg.clientWidth,h=svg.clientHeight;
   if(!w || !h)return;
@@ -2572,7 +2901,7 @@ function fitTrailCamera(scene,frame,animate=false){
     return {transform:"translate("+w/2+"px,"+h/2+"px) scale("+k+") translate("+(-x)+"px,"+(-y)+"px)","--atlas-zoom":k};
   }
   const next=view(frame.x,frame.y,zoom),prior=camera.style.transform;
-  const before=animate && prior && !motionPreference.matches && scene===activeScene
+  const before=animate && prior && (exportFlight || (!motionPreference.matches && scene===activeScene))
     ? new DOMMatrixReadOnly(getComputedStyle(camera).transform) : null;
   camera.style.transform=next.transform;
   // At world scale several countries can share a few pixels. Give the active stop first choice of space.
@@ -3446,6 +3775,11 @@ function syncStoryPlayback() {
   }
 }
 
+function storyPageDuration(c,scene,page){
+  if(c.id!=="circuit")return Number(scene.dataset.duration);
+  return page<c.events.length?Math.max(2400,4300-45*c.events.length):6500;
+}
+
 function startStoryScene(scene,page) {
   if (chapterClock) {
     chapterClock.onfinish = null;
@@ -3468,7 +3802,7 @@ function startStoryScene(scene,page) {
     fitNames(scene);
   }
   chapterClock = fill.animate([{transform:"scaleX("+page/pages+")"},{transform:"scaleX("+(page+1)/pages+")"}],
-    {duration:c.id==="circuit"?(page<c.events.length?Math.max(2400,4300-45*c.events.length):6500):Number(scene.dataset.duration),fill:"both",easing:"linear"});
+    {duration:storyPageDuration(c,scene,page),fill:"both",easing:"linear"});
   chapterClock.onfinish = () => {
     if(page+1<pages) startStoryScene(scene,page+1);
     else if (chapter + 1 < cards.length) showChapter(chapter + 1);

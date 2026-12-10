@@ -1152,6 +1152,10 @@ dialog .search-result:hover { background: #aeccce12; }
 
 @media(max-width:22rem){.gallery-thumbs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+.video-export { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .8rem; margin-top:.65rem; color:#e0e9e9; font:.95rem/1.35 var(--sans); }
+.video-export progress { width:5rem; height:.5rem; accent-color:#b9ec78; }
+.video-export a,.video-export button { display:inline-flex; align-items:center; min-height:44px; color:#d4ede4; }
+
 /* Season stories. Every animated composition also has a complete, static reading state. */
 #story .chapter-awards {
   display:flex; flex-wrap:nowrap; list-style:none; margin:3cqw 0 0; padding:0; gap:1.2cqw;
